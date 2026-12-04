@@ -1,18 +1,29 @@
 // My homework: join a class, see assignments, submit writing/speaking, read tutor feedback. Plain-text rendering only.
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, addDoc, getDocs, collection, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, getDocs, collection, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const mk=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=String(x);return e;};
 const link=(h,t)=>{const a=mk('a',null,t);a.href=h;return a;};
 const TASKS={W1:'Writing Task 1 (150+ words, 20 min)',W2:'Writing Task 2 (250+ words, 40 min)',S1:'Speaking Part 1',S2:'Speaking Part 2 (2 min talk)',S3:'Speaking Part 3'};
 const CRIT={writing:['Task achievement / response','Coherence and cohesion','Lexical resource','Grammatical range and accuracy'],speaking:['Fluency and coherence','Lexical resource','Grammatical range and accuracy','Pronunciation']};
 let db,auth,u,root;
+// Tutor-feedback limit: one Writing and one Speaking submission per student per week.
+// Week = Sunday 00:00 to Saturday 23:59, Asia/Riyadh (UTC+3, no daylight saving). WEEK0 = Sunday 4 Jan 1970 00:00 Riyadh.
+const WEEK_MS=6048e5,WEEK0=2484e5;
+const weekNo=ms=>Math.floor((ms-WEEK0)/WEEK_MS);
+const subMs=s=>s.createdAt&&typeof s.createdAt.toMillis==='function'?s.createdAt.toMillis():s.createdAt instanceof Date?s.createdAt.getTime():Date.now();
+const usedThisWeek=(S,kind,now)=>S.some(s=>s.kind===kind&&weekNo(subMs(s))===weekNo(now));
+const nextWeekDate=now=>new Date(WEEK0+(weekNo(now)+1)*WEEK_MS).toLocaleDateString('en-GB',{timeZone:'Asia/Riyadh',weekday:'long',day:'numeric',month:'long'});
+const limitMsg=(kind,now)=>`You've already sent one ${kind==='writing'?'Writing':'Speaking'} task for tutor feedback this week. You can send another from ${nextWeekDate(now)}.`;
+const subId=(uid,kind,now)=>`${uid}_w${weekNo(now)}_${kind}`;
+function limitNote(kind,now){const p=mk('p','hw-limit',limitMsg(kind,now));p.setAttribute('role','status');p.append(' ',link(kind==='writing'?'writing.html':'speaking.html',`Keep practising ${kind} \u2192`));return p;}
+let S=[];
 document.addEventListener('iyp-content',e=>{if(e.detail!=='homework')return;db=getFirestore(getApp());auth=getAuth(getApp());u=auth.currentUser;root=document.getElementById('hw');if(u&&root)load().catch(()=>{root.replaceChildren(mk('p',null,'Could not load homework. Please refresh.'));});});
 async function load(){
   const mem=await getDoc(doc(db,'members',u.uid));const classId=mem.exists()?mem.data().classId:'';
   const qs=[getDocs(query(collection(db,'assignments'),where('studentUid','==',u.uid))),getDocs(query(collection(db,'assignments'),where('classId','==','all')))];if(classId&&classId!=='all')qs.push(getDocs(query(collection(db,'assignments'),where('classId','==',classId))));const em=String(u.email||'').toLowerCase();if(em&&u.emailVerified)qs.push(getDocs(query(collection(db,'assignments'),where('studentEmail','==',em))).catch(()=>({docs:[]})));
   const [subs,fbs,...as]=await Promise.all([getDocs(query(collection(db,'submissions'),where('uid','==',u.uid))),getDocs(query(collection(db,'feedback'),where('uid','==',u.uid))),...qs]);
-  const S=subs.docs.map(d=>({id:d.id,...d.data()})),F=Object.fromEntries(fbs.docs.map(d=>[d.id,d.data()]));
+  S=subs.docs.map(d=>({id:d.id,...d.data()})),F=Object.fromEntries(fbs.docs.map(d=>[d.id,d.data()]));
   const A=[...new Map(as.flatMap(s=>s.docs.map(d=>[d.id,{id:d.id,...d.data()}]))).values()].sort((x,y)=>x.due.toMillis()-y.due.toMillis());
   root.replaceChildren();
   // class
@@ -27,12 +38,13 @@ async function load(){
   A.forEach(a=>{const sub=S.filter(s=>s.assignmentId===a.id).sort((x,y)=>y.createdAt-x.createdAt)[0];const st=sub?(F[sub.id]?'Marked':'Submitted'):'To do';
     const c=mk('div','card hw');const h=mk('h3',null,a.title);h.append(' ',mk('span','pill '+st.toLowerCase().replace(' ',''),st));c.append(h,mk('p',null,`Due ${a.due.toDate().toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})} \u00b7 ${a.kind}`));
     if(a.prompt)c.append(mk('p','prompt',a.prompt));if(a.link)c.append(link(a.link,'Open the '+a.kind+' \u2192'));
-    if((a.kind==='writing'||a.kind==='speaking')&&!sub){const b=mk('button','gold','Start');b.onclick=()=>{b.remove();form(c,a.kind,a.task||(a.kind==='writing'?'W2':'S2'),a.prompt,a.id);};c.append(mk('p'),b);}
+    if((a.kind==='writing'||a.kind==='speaking')&&!sub){if(usedThisWeek(S,a.kind,Date.now()))c.append(limitNote(a.kind,Date.now()));else{const b=mk('button','gold','Start');b.onclick=()=>{if(usedThisWeek(S,a.kind,Date.now())){b.replaceWith(limitNote(a.kind,Date.now()));return;}b.remove();form(c,a.kind,a.task||(a.kind==='writing'?'W2':'S2'),a.prompt,a.id);};c.append(mk('p'),b);}}
     if(sub&&F[sub.id])showFb(c,F[sub.id],sub.kind);root.append(c);});
   // free submission
   const fc=mk('div','card');fc.append(mk('h3',null,'Practise and submit for marking'));const sel=mk('select');Object.entries(TASKS).forEach(([k,v])=>{const o=mk('option',null,v);o.value=k;sel.append(o);});
   const pr=mk('textarea');pr.rows=2;pr.placeholder='Paste the task question here (optional)';pr.maxLength=2000;const go=mk('button','gold','Start');
-  go.onclick=()=>{go.remove();form(fc,sel.value[0]==='W'?'writing':'speaking',sel.value,pr.value,'');};fc.append(sel,pr,go);root.append(fc);
+  const lim=mk('div','hw-limit-box');const kindOf=()=>sel.value[0]==='W'?'writing':'speaking';const sync=()=>{const k=kindOf(),now=Date.now(),blocked=usedThisWeek(S,k,now);lim.replaceChildren(...(blocked?[limitNote(k,now)]:[]));go.disabled=blocked;go.hidden=blocked;pr.hidden=blocked;};sel.onchange=sync;
+  go.onclick=()=>{sync();if(go.disabled)return;go.remove();lim.remove();sel.disabled=true;form(fc,kindOf(),sel.value,pr.value,'');};fc.append(sel,pr,lim,go);sync();root.append(fc);
   // past submissions
   const other=S.filter(s=>!s.assignmentId).sort((x,y)=>y.createdAt-x.createdAt);if(other.length){root.append(mk('h2',null,'My other submissions'));
     other.forEach(s=>{const c=mk('div','card');c.append(mk('h3',null,`${TASKS[s.task]} \u00b7 ${s.createdAt.toDate().toLocaleDateString('en-GB')}`),mk('span','pill '+(F[s.id]?'marked':'submitted'),F[s.id]?'Marked':'Submitted'));if(F[s.id])showFb(c,F[s.id],s.kind);root.append(c);});}
@@ -57,6 +69,7 @@ function form(c,kind,task,prompt,aid){const f=mk('div','subform');let t0=Date.no
   const sb=mk('button','gold','Submit');sb.onclick=async()=>{const words=(ta.value.trim().match(/\S+/g)||[]).length;const lnk=f.linkInput?f.linkInput.value.trim():'';
     if(lnk&&!/^https:\/\/[^ <>"]+$/.test(lnk)){msg.textContent='Links must start with https://';return;}
     if(!ta.value.trim()&&!audio&&!lnk){msg.textContent='Nothing to submit yet.';return;}
-    sb.disabled=true;try{const tk=(await u.getIdTokenResult()).claims;await addDoc(collection(db,'submissions'),{uid:u.uid,name:tk.name||'',assignmentId:aid,kind,task,prompt:String(prompt||'').slice(0,2000),text:ta.value.slice(0,10000),words,timeSec:Math.min(36000,Math.round((Date.now()-t0)/1000)),audio,audioMime:audio?mime:'',link:lnk,createdAt:serverTimestamp()});
-      clearInterval(iv);msg.textContent='Submitted. Your tutor will mark it.';setTimeout(load,800);}catch(e){sb.disabled=false;msg.textContent='Could not submit. Please try again.';}};
+    const now=Date.now();if(usedThisWeek(S,kind,now)){msg.replaceChildren(limitNote(kind,now));return;}
+    sb.disabled=true;try{const tk=(await u.getIdTokenResult()).claims;await setDoc(doc(db,'submissions',subId(u.uid,kind,now)),{uid:u.uid,name:tk.name||'',assignmentId:aid,kind,task,prompt:String(prompt||'').slice(0,2000),text:ta.value.slice(0,10000),words,timeSec:Math.min(36000,Math.round((Date.now()-t0)/1000)),audio,audioMime:audio?mime:'',link:lnk,createdAt:serverTimestamp()});
+      clearInterval(iv);msg.textContent='Submitted. Your tutor will mark it.';setTimeout(load,800);}catch(e){sb.disabled=false;msg.textContent=e&&e.code==='permission-denied'?`Could not submit. If you've already sent a ${kind==='writing'?'Writing':'Speaking'} task this week, you can send another from ${nextWeekDate(now)}. Otherwise check your device's date and time, then try again.`:'Could not submit. Please try again.';}};
   f.append(sb,msg);c.append(f);}
