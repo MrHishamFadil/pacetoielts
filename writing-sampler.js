@@ -37,10 +37,16 @@
     const ok=choice===item.getAttribute('data-correct');
     if(status){
       status.classList.toggle('is-ok',ok);
-      status.textContent=ok?'Yes — that is the strongest fix.':'Not quite — see the explanation below.';
+      const okMsg=item.getAttribute('data-status-ok')||'Yes — that is the strongest answer.';
+      const badMsg=item.getAttribute('data-status-wrong')||'Not quite — see the explanation below.';
+      status.textContent=ok?okMsg:badMsg;
     }
     const result=item.querySelector('[data-sampler-result]');
-    if(result)result.textContent=ok?'You chose the option that adds real support.':'The paragraph still needs a concrete reason or example.';
+    if(result){
+      const picked=item.querySelector('input[type="radio"]:checked');
+      const fb=picked&&picked.getAttribute('data-feedback');
+      result.textContent=fb||(ok?'You chose the strongest option.':'See the explanation below.');
+    }
     const panel=item.querySelector('.sampler-reveal');
     if(panel){
       panel.hidden=false;
