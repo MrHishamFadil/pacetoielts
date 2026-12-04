@@ -31,3 +31,20 @@ body.bp-home .hero{background:transparent;color:#232324;padding:55px 5%;max-widt
 @media(max-width:375px){.bp-phone{gap:6px}.bp-phone-actions{gap:6px}}
 .bp-nav a.bp-authed[hidden]{display:none}
 .bp-phone-loc{margin-right:0}
+/* Journey: next step, mistake log groups (keeps existing palette). */
+.next-step{border-left:6px solid #413b72}
+.next-step h2{margin-top:0;font-size:1.25rem}
+.next-step .btn{display:inline-block;margin:.25rem 0 .5rem}
+.next-step details{margin-top:.5rem;font-size:.92rem}
+.mfilter{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 .5rem}
+.mfilter select{min-height:44px;max-width:100%}
+.mfilter input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin-right:6px}
+.mgroup h3{margin-top:0}
+.mbtn{display:inline-flex;align-items:center;min-height:36px;padding:4px 10px;border:1px solid #413b72;border-radius:8px;background:#fff;color:#413b72;font:inherit;font-size:.9rem;cursor:pointer;text-decoration:none;white-space:nowrap;margin:2px 0}
+.mbtn.subtle{border-color:#bbb;color:#555}
+.mbtn:focus-visible,.next-step a:focus-visible,.mfilter select:focus-visible{outline:3px solid #C9A227;outline-offset:2px}
+tr.rev td{color:#5b6070}
+.mgroup .tablewrap table,.split .tablewrap table{width:100%}
+.split th,.split td{padding:6px 8px;font-size:.88rem;overflow-wrap:anywhere}
+.mgroup td:last-child{white-space:normal}
+@media (max-width:480px){.mbtn{min-height:44px;padding:8px 12px}.mgroup th,.mgroup td{padding:6px;font-size:.85rem}}
