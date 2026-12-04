@@ -86,7 +86,7 @@ const flush=()=>new Promise(r=>setTimeout(r,5));
       getDoc:async()=>({exists:()=>false,data:()=>({})}),
       getDocs:async q=>q.n==='submissions'?snap(subs.map(s=>({...s,createdAt:ts(s.at)}))):q.n==='feedback'?snap([]):snap(q.n==='assignments'&&q.c.v==='all'?assignments.map(a=>({...a,due:ts(now+864e5)})):[]),
       setDoc:setDocImpl||(async(ref,data)=>{writes.push({ref,data});})});
-    w.eval(moduleSource('hw.js')+'\nwindow.__hw={weekNo,nextWeekDate,limitMsg,subId,usedThisWeek,setUser:x=>{u=x;db={};root=document.getElementById("hw");},load};');
+    w.eval('"use strict";'+moduleSource('hw.js')+'\nwindow.__hw={weekNo,nextWeekDate,limitMsg,subId,usedThisWeek,setUser:x=>{u=x;db={};root=document.getElementById("hw");},load};');
     return{w,api:w.__hw,writes,root:w.document.getElementById('hw'),user:{uid:'synthetic-a',getIdTokenResult:async()=>({claims:{name:'Synthetic'}})}};}
   await test('week boundary is Sunday 00:00 Asia/Riyadh',()=>{const {w,api}=hwDOM([]);const sun=Date.parse('2026-12-06T00:00:00+03:00');assert.equal(api.weekNo(sun),api.weekNo(sun-1)+1);assert.equal(api.weekNo(Date.parse('2026-11-29T00:00:00+03:00')),api.weekNo(sun-1));assert.equal(new Date(sun).getUTCDay(),6);w.close();});
   await test('limit message names next Sunday',()=>{const {w,api}=hwDOM([]);const fri=Date.parse('2026-12-04T18:00:00Z');assert.equal(api.limitMsg('writing',fri),"You've already sent one Writing task for tutor feedback this week. You can send another from Sunday 6 December.");assert.ok(api.limitMsg('speaking',fri).includes('one Speaking task'));assert.equal(api.subId('synthetic-a','writing',fri),'synthetic-a_w'+api.weekNo(fri)+'_writing');w.close();});
