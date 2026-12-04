@@ -41,7 +41,7 @@ async function load(){
     if((a.kind==='writing'||a.kind==='speaking')&&!sub){if(usedThisWeek(S,a.kind,Date.now()))c.append(limitNote(a.kind,Date.now()));else{const b=mk('button','gold','Start');b.onclick=()=>{if(usedThisWeek(S,a.kind,Date.now())){b.replaceWith(limitNote(a.kind,Date.now()));return;}b.remove();form(c,a.kind,a.task||(a.kind==='writing'?'W2':'S2'),a.prompt,a.id);};c.append(mk('p'),b);}}
     if(sub&&F[sub.id])showFb(c,F[sub.id],sub.kind);root.append(c);});
   // free submission
-  const fc=mk('div','card');fc.append(mk('h3',null,'Practise and submit for marking'));const sel=mk('select');Object.entries(TASKS).forEach(([k,v])=>{const o=mk('option',null,v);o.value=k;sel.append(o);});
+  const fc=mk('div','card');fc.append(mk('h3',null,'Practise and submit for tutor feedback'));const sel=mk('select');Object.entries(TASKS).forEach(([k,v])=>{const o=mk('option',null,v);o.value=k;sel.append(o);});
   const pr=mk('textarea');pr.rows=2;pr.placeholder='Paste the task question here (optional)';pr.maxLength=2000;const go=mk('button','gold','Start');
   const lim=mk('div','hw-limit-box');const kindOf=()=>sel.value[0]==='W'?'writing':'speaking';const sync=()=>{const k=kindOf(),now=Date.now(),blocked=usedThisWeek(S,k,now);lim.replaceChildren(...(blocked?[limitNote(k,now)]:[]));go.disabled=blocked;go.hidden=blocked;pr.hidden=blocked;};sel.onchange=sync;
   go.onclick=()=>{sync();if(go.disabled)return;go.remove();lim.remove();sel.disabled=true;form(fc,kindOf(),sel.value,pr.value,'');};fc.append(sel,pr,lim,go);sync();root.append(fc);
@@ -49,7 +49,7 @@ async function load(){
   const other=S.filter(s=>!s.assignmentId).sort((x,y)=>y.createdAt-x.createdAt);if(other.length){root.append(mk('h2',null,'My other submissions'));
     other.forEach(s=>{const c=mk('div','card');c.append(mk('h3',null,`${TASKS[s.task]} \u00b7 ${s.createdAt.toDate().toLocaleDateString('en-GB')}`),mk('span','pill '+(F[s.id]?'marked':'submitted'),F[s.id]?'Marked':'Submitted'));if(F[s.id])showFb(c,F[s.id],s.kind);root.append(c);});}
 }
-function showFb(c,f,kind){const b=mk('div','fbbox');b.append(mk('h4',null,`Overall band ${f.overall}`));const t=mk('table');CRIT[kind].forEach((n,i)=>{const r=mk('tr');r.append(mk('td',null,n),mk('td',null,f['c'+(i+1)]));t.append(r);});b.append(t);
+function showFb(c,f,kind){const b=mk('div','fbbox');b.append(mk('h4',null,`Tutor estimate: band ${f.overall} (not an official IELTS result)`));const t=mk('table');CRIT[kind].forEach((n,i)=>{const r=mk('tr');r.append(mk('td',null,n),mk('td',null,f['c'+(i+1)]));t.append(r);});b.append(t);
   if(f.comments){b.append(mk('h4',null,'Comments'));f.comments.split('\n').filter(Boolean).forEach(l=>b.append(mk('p','cmt',l)));}
   if(f.labels&&f.labels.length){const p=mk('p',null,'Focus on: ');p.append(f.labels.map(l=>`${l} (${(window.IYP_TAGS||{})[l]||''})`).join(', '));b.append(p);}
   if(f.nextLesson)b.append(link(f.nextLesson,'Recommended next lesson \u2192'));c.append(b);}
@@ -71,5 +71,5 @@ function form(c,kind,task,prompt,aid){const f=mk('div','subform');let t0=Date.no
     if(!ta.value.trim()&&!audio&&!lnk){msg.textContent='Nothing to submit yet.';return;}
     const now=Date.now();if(usedThisWeek(S,kind,now)){msg.replaceChildren(limitNote(kind,now));return;}
     sb.disabled=true;try{const tk=(await u.getIdTokenResult()).claims;await setDoc(doc(db,'submissions',subId(u.uid,kind,now)),{uid:u.uid,name:tk.name||'',assignmentId:aid,kind,task,prompt:String(prompt||'').slice(0,2000),text:ta.value.slice(0,10000),words,timeSec:Math.min(36000,Math.round((Date.now()-t0)/1000)),audio,audioMime:audio?mime:'',link:lnk,createdAt:serverTimestamp()});
-      clearInterval(iv);msg.textContent='Submitted. Your tutor will mark it.';setTimeout(load,800);}catch(e){sb.disabled=false;msg.textContent=e&&e.code==='permission-denied'?`Could not submit. If you've already sent a ${kind==='writing'?'Writing':'Speaking'} task this week, you can send another from ${nextWeekDate(now)}. Otherwise check your device's date and time, then try again.`:'Could not submit. Please try again.';}};
+      clearInterval(iv);msg.textContent='Submitted. Tutor feedback is returned within 3 working days.';setTimeout(load,800);}catch(e){sb.disabled=false;msg.textContent=e&&e.code==='permission-denied'?`Could not submit. If you've already sent a ${kind==='writing'?'Writing':'Speaking'} task this week, you can send another from ${nextWeekDate(now)}. Otherwise check your device's date and time, then try again.`:'Could not submit. Please try again.';}};
   f.append(sb,msg);c.append(f);}
