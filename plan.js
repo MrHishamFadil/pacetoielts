@@ -8,6 +8,30 @@ export const PACES={light:'Light (3 h/week)',standard:'Standard (5 h/week)',inte
 // Course length in weeks (teaching estimate from the plan): Light = longest, Intensive = shortest.
 const WEEKS={p6:{light:16,standard:12,intensive:8},p7:{light:20,standard:14,intensive:10},p7plus:{light:16,standard:12,intensive:8}};
 const $=id=>document.getElementById(id);
+// Time check (guidance only). Study time is kept on this device and is never saved to the account.
+export const HOURS={light:3,standard:5,intensive:8};
+export const PRIORITY=[['Take the diagnostic (about 30 minutes)','diagnostic.html'],['Spelling and numbers in Listening','l-spelling-numbers.html'],['True / False / Not Given','reading-tfng.html'],['Matching headings','reading-headings.html'],['Writing Task 2 structure','writing-task2-structure.html'],['One full Reading test','reading-test-1.html']];
+export function fitNote(path,pace,mins,examDate,now){
+  const need=HOURS[pace],weeks=WEEKS[path][pace];if(!mins)return null;
+  const have=Math.round(mins*6/60*10)/10;const out={have,need,weeks,fits:have>=need,lines:[],priority:false};
+  if(have>=need){out.lines.push(`About ${have} h a week fits the ${need} h a week this pace assumes (${weeks} weeks).`);}
+  else{const longer=Math.ceil(weeks*need/Math.max(have,0.5));
+    out.priority=true;out.lines.push(`About ${have} h a week is less than the ${need} h a week this pace assumes, so the full plan will not fit at this pace.`,
+      `Trade-off: keep the full plan and it would take roughly ${longer} weeks instead of ${weeks}, or do the smaller priority list below and leave the rest for later. You can choose either, or any other pace.`);}
+  if(examDate&&/^\d{4}-\d{2}-\d{2}$/.test(examDate)){const left=Math.ceil((new Date(examDate+'T00:00:00')-now)/(7*DAY));
+    if(left<=0)out.lines.push('That exam date has passed.');
+    else{const need2=Math.ceil(weeks*need/Math.max(have,0.5));out.lines.push(`${left} weeks until your test date. At your study time the full plan needs about ${Math.max(need2,weeks)} weeks.`);if(left<Math.max(need2,weeks))out.priority=true;}}
+  return out;}
+function renderFit(){const box=$('fit'),d=$('daily');if(!box||!d)return;const mins=+d.value||0;
+  try{localStorage.setItem('pti_daily_min',String(d.value||''));}catch(e){}
+  const n=fitNote($('pace')?document.querySelector('[data-path].on')?document.querySelector('[data-path].on').dataset.path:'p6':'p6',$('pace').value,mins,$('nobook')&&$('nobook').checked?'':$('exam').value,Date.now());
+  box.replaceChildren();if(!n){box.hidden=true;return;}box.hidden=false;
+  const h=document.createElement('strong');h.textContent='Time check (guidance, not a prediction of any band)';box.append(h);
+  n.lines.forEach(l=>{const p=document.createElement('p');p.textContent=l;box.append(p);});
+  if(n.priority){const p=document.createElement('p');p.textContent='Smaller priority list for limited time:';const ol=document.createElement('ol');
+    PRIORITY.forEach(([t,hr])=>{const li=document.createElement('li'),a=document.createElement('a');a.href=hr;a.textContent=t;li.append(a);ol.append(li);});box.append(p,ol);}
+  const o=document.createElement('p');o.textContent='This is only guidance. You can still pick any path and pace below.';box.append(o);}
+
 const planRef=u=>doc(db,'users',u.uid,'plan','current');
 const DAY=864e5;
 function fmt(d){return d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});}
@@ -22,10 +46,13 @@ async function choosePage(u){
   $('login').hidden=true;form.hidden=false;
   const pace=$('pace'),exam=$('exam');
   const upd=()=>document.querySelectorAll('[data-path]').forEach(c=>{c.querySelector('.wk').textContent=WEEKS[c.dataset.path][pace.value]+' weeks at this pace';});
-  pace.onchange=upd;
+  const daily=$('daily'),nb=$('nobook');try{daily.value=localStorage.getItem('pti_daily_min')||'';}catch(e){}
+  const fitUpd=()=>{if(nb.checked){exam.value='';}exam.disabled=nb.checked;renderFit();};
+  pace.onchange=()=>{upd();renderFit();};daily.onchange=renderFit;nb.onchange=fitUpd;exam.onchange=renderFit;
   const [cur,sg]=await Promise.all([getDoc(planRef(u)).catch(()=>null),suggest(u)]);
-  if(cur&&cur.exists()){const p=cur.data();pace.value=p.pace;exam.value=p.examDate||'';}
-  upd();
+  if(cur&&cur.exists()){const p=cur.data();pace.value=p.pace;exam.value=p.examDate||'';nb.checked=!p.examDate;exam.disabled=nb.checked;}
+  document.querySelectorAll('[data-path]').forEach(c=>c.addEventListener('click',()=>{document.querySelectorAll('[data-path]').forEach(x=>x.classList.remove('on'));c.classList.add('on');renderFit();}));
+  upd();renderFit();
   if(sg){diag.textContent=`Your diagnostic (Reading + Listening): ${sg.pct}% correct. We suggest ${PATHS[sg.path].name}.`;
     const c=document.querySelector(`[data-path="${sg.path}"]`);c.classList.add('on');c.querySelector('.tag').textContent+=' ★ Suggested';}
   else{diag.textContent='No diagnostic result yet. You can take the diagnostic first, or pick a path now.';const a=document.createElement('a');a.href='diagnostic.html';a.textContent=' Take the diagnostic';diag.append(a);}

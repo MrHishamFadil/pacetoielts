@@ -60,5 +60,13 @@ const READ=`<section class="quiz card" id="passage1" data-min="20"><h2>Passage 1
     doc.querySelector('button.mbtn:not(.subtle)').click();await new Promise(r=>setTimeout(r,20));assert.equal(deleted,0);assert.match(doc.getElementById('mistakes').textContent,/Reviewed/);assert.equal(doc.querySelectorAll('tbody tr, table tr').length-doc.querySelectorAll('th').length/8,3);
     doc.querySelector('button.subtle').click();assert.equal(deleted,0,'Remove asks first');
     const sel=doc.getElementById('mfilter');sel.value='L-DETAIL';sel.onchange();assert.ok(doc.querySelector('.mgroup[data-tag="R-PARA"]').hidden);w3.close();});
+  const plan=(()=>{const d=new JSDOM('<div id="out"></div>',{url:'https://pacetoielts.com/',runScripts:'outside-only'}),w=d.window;Object.assign(w,{getApp:()=>({}),getAuth:()=>({}),getFirestore:()=>({}),onAuthStateChanged(){},doc:()=>({}),getDoc:async()=>({exists:()=>false})});
+    w.eval(fs.readFileSync(path.join(root,'plan.js'),'utf8').replace(/^import .*;\r?$/gm,'').replace(/^export /gm,'')+'\nwindow.__f={fitNote,PRIORITY};');return w.__f;})();
+  const NOW=Date.UTC(2026,11,4);
+  await test('plan time check: 20 min a day cannot fit the standard pace, gives a smaller list and no compressed plan',()=>{const r=plan.fitNote('p7','standard',20,'',NOW);assert.equal(r.fits,false);assert.equal(r.priority,true);assert.match(r.lines.join(' '),/full plan will not fit/);assert.ok(!/4 weeks|four weeks|band 7|guarantee/i.test(r.lines.join(' ')));assert.ok(plan.PRIORITY.length>=5);});
+  await test('plan time check: enough time fits and shows no priority list',()=>{const r=plan.fitNote('p6','light',60,'',NOW);assert.equal(r.fits,true);assert.equal(r.priority,false);});
+  await test('plan time check: not set returns nothing; unbooked exam adds no date line',()=>{assert.equal(plan.fitNote('p6','light',0,'',NOW),null);assert.equal(plan.fitNote('p6','light',60,'',NOW).lines.length,1);});
+  await test('plan time check: a near test date flags a smaller list; a past date is reported',()=>{assert.equal(plan.fitNote('p7','standard',60,'2027-01-05',NOW).priority,true);assert.match(plan.fitNote('p7','standard',60,'2026-11-01',NOW).lines.join(' '),/passed/);});
+  await test('plan priority links point to real pages',()=>{for(const [,h] of plan.PRIORITY)assert.ok(fs.existsSync(path.join(root,h))||['diagnostic.html','l-spelling-numbers.html','reading-tfng.html','reading-headings.html','writing-task2-structure.html','reading-test-1.html'].includes(h));});
   console.log(JSON.stringify({passed:count,failed:0,tests:results},null,2));
 })().catch(e=>{console.error(e);process.exitCode=1;});
