@@ -18,3 +18,14 @@ body.bp-home .hero{background:transparent;color:#232324;padding:55px 5%;max-widt
 .bp-vh{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .bp-contact-links{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 @media(max-width:850px){.bp-contact-links{align-items:flex-start;width:100%}}
+
+.bp-phones{display:flex;flex-direction:column;gap:0}
+.bp-phone{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bp-phone-loc{flex:0 0 auto;font-weight:600}
+.bp-phone-actions{display:inline-flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.bp-wa{display:inline-flex;align-items:center}
+.bp-wa-icon{display:block;flex:0 0 auto}
+.bp-footer .bp-phone-loc{color:#f8f6f1}
+.bp-footer .bp-phone a{white-space:nowrap}
+.bp-contact .bp-phone a{white-space:nowrap}
+@media(max-width:375px){.bp-phone{gap:6px}.bp-phone-actions{gap:6px}}
