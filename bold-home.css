@@ -37,3 +37,26 @@
 .bp-contact-brief a{color:#413b72;text-underline-offset:3px;font-size:16px}
 @media(max-width:850px){.bp-now-grid{grid-template-columns:1fr}}
 @media(max-width:479px){.bp-now{padding-inline:0}}
+
+.cta-note{font-size:13px;color:#454247;margin:0 0 8px;max-width:490px;line-height:1.6}
+.bp-access{padding:10px 0 30px}
+.bp-access table{width:100%;border-collapse:collapse;background:#fffdf8;border:1px solid #232324;border-radius:16px;overflow:hidden}
+.bp-access th,.bp-access td{text-align:left;padding:14px 16px;vertical-align:top;font-size:15px;line-height:1.6;border-bottom:1px solid #c8c5bf}
+.bp-access th{background:#e8e5f2;font-size:13px;letter-spacing:.4px;text-transform:uppercase}
+.bp-access tr:last-child td{border-bottom:0}
+.bp-journey .steps{margin-top:8px}
+.bp-example{padding:25px;background:#fffdf8;border:1px solid #232324;border-radius:16px;margin-top:12px}
+.bp-example .eyebrow-label{display:inline-block;font-size:11px;letter-spacing:1.2px;font-weight:700;text-transform:uppercase;background:#dded8a;padding:4px 8px;margin-bottom:10px}
+.bp-example table{width:100%;border-collapse:collapse;margin:12px 0}
+.bp-example td{padding:6px 8px 6px 0;font-size:15px}
+.bp-plans-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:12px}
+.bp-plans-preview article{padding:22px;border-top:3px solid #413b72;background:#fffdf8;border-radius:0 0 15px 15px}
+.bp-plans-preview h3{margin:0 0 8px;font-size:22px;letter-spacing:-.5px}
+.bp-plans-preview p,.bp-plans-preview li{font-size:15px;line-height:1.6;margin:0 0 8px}
+.bp-plans-preview ul{margin:0;padding:0 0 0 18px}
+.bp-plans-preview a{color:#413b72;text-underline-offset:3px}
+.signin-hint{display:block;font-size:12px;color:#454247;margin-top:6px}
+.public-preview{padding:28px 0;border-top:1px solid #c8c5bf}
+.public-preview h2{margin:0 0 10px}
+@media(max-width:850px){.bp-plans-preview{grid-template-columns:1fr}.bp-access table,.bp-access th,.bp-access td{display:block;width:100%}.bp-access th{border-bottom:0}}
+@media(max-width:479px){.bp-access,.bp-plans-preview{padding-inline:0}}
