@@ -219,7 +219,7 @@ function nextCard(atts){const n=window.IYP_NEXT(atts);const c=mk('section','card
   c.append(h,mk('p',null,n.reason),a,d);return c;}
 function splitCard(atts){const {first,repeat}=splitAttempts(atts);const sum=l=>l.reduce((x,a)=>[x[0]+(+a.score||0),x[1]+(+a.max||0)],[0,0]);
   const f=sum(first),r=sum(repeat);const pc=x=>x[1]?Math.round(100*x[0]/x[1])+'%':'\u2013';const c=mk('div','card split');c.append(mk('h3',null,'New questions and repeats'));
-  const t=mk('table');const h=mk('tr');['Attempts','Correct','%','Count'].forEach(x=>h.append(mk('th',null,x)));t.append(h);
+  const t=mk('table');const h=mk('tr');['Type','Correct','%','Tries'].forEach(x=>h.append(mk('th',null,x)));t.append(h);
   [['First attempts (new questions)',f,first.length],['Repeat attempts (seen before)',r,repeat.length]].forEach(([k,v,n])=>{const tr=mk('tr');tr.append(mk('td',null,k),mk('td',null,v[1]?`${v[0]}/${v[1]}`:'\u2013'),mk('td',null,pc(v)),mk('td',null,n));t.append(tr);});
   const w=mk('div','tablewrap');w.append(t);c.append(w,mk('p','disclaimer',repeat.length?'Repeat scores show how well you reviewed questions you have already seen. First attempts are the better guide to progress on new questions.':'No repeat attempts yet. Every result so far is on new questions.'));return c;}
 async function loadAtt(){try{return window.IYP_LOADATT?await window.IYP_LOADATT():[];}catch(e){return [];}}
@@ -271,6 +271,7 @@ async function mistakes(){const el=document.getElementById('mistakes');if(!el||!
       if(!st){const mb=mk('button','mbtn','Mark reviewed');mb.type='button';mb.onclick=()=>{markReviewed(x.section+'#'+x.q);mistakes();};act.append(' ',mb);}
       const del=mk('button','mbtn subtle','Remove');del.type='button';del.onclick=async()=>{if(!confirm('Remove this entry from your mistake log? Your attempt history and scores are not changed.'))return;try{await window.IYP_DELMIS(x.id);r.remove();}catch(e){}};act.append(' ',del);
       r.append(mk('td',null,x.date?x.date.toLocaleDateString('en-GB'):''),wtd,mk('td',null,x.q),mk('td',null,x.given||'(blank)'),mk('td',null,x.correct),mk('td',null,x.cause||'\u2013'),mk('td',null,st?'Reviewed '+st.toLocaleDateString('en-GB'):'To review'),act);tb.append(r);});
+    const heads=[...hr.children].map(x=>x.textContent);tb.querySelectorAll('tr').forEach(r=>[...r.children].forEach((c,i)=>{if(c.tagName==='TD'&&heads[i])c.dataset.l=heads[i];}));
     const wr=mk('div','tablewrap');wr.append(tb);sec.append(wr);el.append(sec);secs.push(sec);});
   const apply=()=>{secs.forEach(s=>{s.hidden=!!sel.value&&s.dataset.tag!==sel.value;s.querySelectorAll('tr.rev').forEach(r=>r.hidden=cb.checked);});};sel.onchange=apply;cb.onchange=apply;}
 })();
