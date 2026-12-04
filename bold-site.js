@@ -10,3 +10,20 @@ n.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>close(false)))
 document.addEventListener('click',e=>{more.forEach(d=>{if(d.open&&!d.contains(e.target)){d.open=false;sync(d);}});if(!n.contains(e.target)&&!b.contains(e.target))close(false);});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const inMore=more.some(d=>d.open&&d.contains(document.activeElement));closeMore(inMore);if(b.getAttribute('aria-expanded')==='true')close(true);});
 matchMedia('(min-width:851px)').addEventListener('change',()=>close(false));})();
+
+/* Contact numbers: edit this list to add or remove a number (keep the footer HTML in sync for no-JS). */
+window.PTI_PHONES=[
+  {loc:'Saudi Arabia',tel:'+966544620724',display:'+966 54 462 0724',wa:'966544620724'},
+  {loc:'Egypt',tel:'+201000253030',display:'+20 100 025 3030',wa:'201000253030'}
+];
+(function(){
+  function syncAuthed(user){
+    const signedIn=!!user;
+    document.querySelectorAll('a.bp-authed').forEach(function(a){
+      if(signedIn)a.removeAttribute('hidden');
+      else if(!a.hasAttribute('aria-current'))a.setAttribute('hidden','');
+    });
+  }
+  document.addEventListener('iyp-auth',function(ev){syncAuthed(ev&&ev.detail);});
+  if(window.IYP_USER)syncAuthed(window.IYP_USER);
+})();

@@ -29,3 +29,5 @@ body.bp-home .hero{background:transparent;color:#232324;padding:55px 5%;max-widt
 .bp-footer .bp-phone a{white-space:nowrap}
 .bp-contact .bp-phone a{white-space:nowrap}
 @media(max-width:375px){.bp-phone{gap:6px}.bp-phone-actions{gap:6px}}
+.bp-nav a.bp-authed[hidden]{display:none}
+.bp-phone-loc{margin-right:0}
