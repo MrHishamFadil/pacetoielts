@@ -38,7 +38,7 @@ function renderBox(u){
   bindLogin();
 }
 // progress API used by app.js (owner-only per Firestore rules)
-const SID=/^(reading_passage[1-3]|listening_section[1-6]|[a-z0-9-]{2,30}_drill[1-3])$/;
+const SID=/^(reading_passage[1-3]|listening_section[1-6]|[a-z0-9-]{2,30}_drill[1-3]|pt-l1-t1_(listening[1-4]|reading[1-3])|vocabulary_v([1-9]|10)-(match|gap|mcq|pick))$/;
 window.IYP_SAVE=async(id,score,total,title)=>{const u=auth.currentUser;if(!u||!SID.test(id))return;
   await setDoc(doc(db,'users',u.uid,'scores',id),{score:Math.trunc(score),total:Math.trunc(total),title:String(title).slice(0,120),date:serverTimestamp()});};
 const SEP='\u241F';

@@ -8,7 +8,8 @@ export const PACES={light:'Light (3 h/week)',standard:'Standard (5 h/week)',inte
 // Course length in weeks (teaching estimate from the plan): Light = longest, Intensive = shortest.
 const WEEKS={p6:{light:16,standard:12,intensive:8},p7:{light:20,standard:14,intensive:10},p7plus:{light:16,standard:12,intensive:8}};
 const $=id=>document.getElementById(id);
-// Time check (guidance only). Study time is kept on this device and is never saved to the account.
+// Time check (guidance only). Study time is saved with the plan as optional weeklyMinutes (daily x 6 study days),
+// with this device's copy (pti_daily_min) kept as a fallback for older plans or if the account save is refused.
 export const HOURS={light:3,standard:5,intensive:8};
 export const PRIORITY=[['Take the diagnostic (about 30 minutes)','diagnostic.html'],['Spelling and numbers in Listening','l-spelling-numbers.html'],['True / False / Not Given','reading-tfng.html'],['Matching headings','reading-headings.html'],['Writing Task 2 structure','writing-task2-structure.html'],['One full Reading test','reading-test-1.html']];
 export function fitNote(path,pace,mins,examDate,now){
@@ -34,6 +35,12 @@ function renderFit(){const box=$('fit'),d=$('daily');if(!box||!d)return;const mi
 
 const planRef=u=>doc(db,'users',u.uid,'plan','current');
 const DAY=864e5;
+const DAILY_OPTS=[20,30,45,60,90,120];
+// weeklyMinutes (stored) -> nearest daily option (form); 0/missing -> null.
+export function dailyFromWeekly(w){if(typeof w!=='number'||!(w>0))return null;const d=w/6;return DAILY_OPTS.reduce((b,x)=>Math.abs(x-d)<Math.abs(b-d)?x:b,DAILY_OPTS[0]);}
+// Plan document: legacy fields always; weeklyMinutes only when study time is set; notBooked always.
+export function planDoc(path,pace,examDate,daily,notBooked,ts){const d={path,pace,examDate,startedAt:ts};const m=Math.trunc(+daily||0);
+  if(m>0)d.weeklyMinutes=Math.min(3000,m*6);d.notBooked=!!notBooked;return d;}
 function fmt(d){return d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});}
 async function suggest(u){ // rough suggestion from diagnostic sections (reading_passage1 / listening_section1)
   try{const s=await getDocs(collection(db,'users',u.uid,'scores'));let sc=0,t=0;
@@ -50,7 +57,8 @@ async function choosePage(u){
   const fitUpd=()=>{if(nb.checked){exam.value='';}exam.disabled=nb.checked;renderFit();};
   pace.onchange=()=>{upd();renderFit();};daily.onchange=renderFit;nb.onchange=fitUpd;exam.onchange=renderFit;
   const [cur,sg]=await Promise.all([getDoc(planRef(u)).catch(()=>null),suggest(u)]);
-  if(cur&&cur.exists()){const p=cur.data();pace.value=p.pace;exam.value=p.examDate||'';nb.checked=!p.examDate;exam.disabled=nb.checked;}
+  if(cur&&cur.exists()){const p=cur.data();pace.value=p.pace;exam.value=p.examDate||'';nb.checked=typeof p.notBooked==='boolean'?p.notBooked:!p.examDate;exam.disabled=nb.checked;
+    const dm=dailyFromWeekly(p.weeklyMinutes);if(dm)daily.value=String(dm);}
   document.querySelectorAll('[data-path]').forEach(c=>c.addEventListener('click',()=>{document.querySelectorAll('[data-path]').forEach(x=>x.classList.remove('on'));c.classList.add('on');renderFit();}));
   upd();renderFit();
   if(sg){diag.textContent=`Your diagnostic (Reading + Listening): ${sg.pct}% correct. We suggest ${PATHS[sg.path].name}.`;
@@ -60,7 +68,9 @@ async function choosePage(u){
     const path=b.closest('[data-path]').dataset.path, ed=exam.value;
     if(ed&&!/^\d{4}-\d{2}-\d{2}$/.test(ed)){$('msg').textContent='Please enter a valid exam date.';return;}
     b.disabled=true;$('msg').textContent='Saving…';
-    try{await setDoc(planRef(u),{path,pace:pace.value,examDate:ed,startedAt:serverTimestamp()});location.href='my-plan.html';}
+    try{try{await setDoc(planRef(u),planDoc(path,pace.value,ed,daily.value,nb.checked,serverTimestamp()));}
+      catch(e1){await setDoc(planRef(u),{path,pace:pace.value,examDate:ed,startedAt:serverTimestamp()});} // older rules: save without the optional fields; study time stays on this device
+      location.href='my-plan.html';}
     catch(e){b.disabled=false;$('msg').textContent='Could not save. Please try again.';}
   });
 }

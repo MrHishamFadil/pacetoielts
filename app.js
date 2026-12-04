@@ -140,8 +140,16 @@ function feedback(q,li,ansText,given,tag,cz,src){
   if(cz&&tag.startsWith('L-')&&cz!=='spelling'&&cz!=='plural'&&cz!=='distractor')rows.push(['Likely cause',CAUSE[cz]]);
   rows.forEach(([k,v])=>{const p=mk('p');p.append(mk('strong',null,k+': '),v);box.append(p);});
   const p=mk('p');p.append(mk('strong',null,'Next: '),link(lessonFor(tag),'Review '+(TAGS[tag]||'this skill').toLowerCase()+' \u2192'));box.append(p);li.append(box);}
-// Correct answers on a re-check mark matching logged mistakes as reviewed (this device only; history is kept).
-const RK='pti_reviewed';
+// Correct answers on a re-check, or "Mark reviewed", mark matching logged mistakes as reviewed. The account copy is an
+// optional reviewedAt added once to the student's own mistake (rules allow nothing else); this device's copy is the fallback.
+// The original mistake, attempt history and scores are never changed.
+const RK='pti_reviewed';const FB='https://www.gstatic.com/firebasejs/10.12.2/';
+async function writeReviewed(ids){if(window.IYP_REVIEWMIS)return window.IYP_REVIEWMIS(ids);
+  const [a,au,f]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-auth.js'),import(FB+'firebase-firestore.js')]);
+  const app=a.getApp(),u=au.getAuth(app).currentUser;if(!u)return;const db=f.getFirestore(app);
+  await Promise.all(ids.map(id=>f.updateDoc(f.doc(db,'users',u.uid,'mistakes',id),{reviewedAt:f.serverTimestamp()}).catch(()=>{})));}
+async function cloudReview(list){try{const ids=list.filter(x=>x&&x.id&&!x.reviewedAt).map(x=>x.id);if(ids.length)await writeReviewed(ids);}catch(e){}}
+function revDate(x){const r=x&&x.reviewedAt;return r?(typeof r.toDate==='function'?r.toDate():r instanceof Date?r:null):null;}
 function reviewed(){try{return JSON.parse(localStorage.getItem(RK)||'{}')||{};}catch(e){return {};}}
 function markReviewed(k){try{const r=reviewed();r[k]=new Date().toISOString();localStorage.setItem(RK,JSON.stringify(r));}catch(e){}}
 window.IYP_REVIEWED=reviewed;
@@ -157,14 +165,15 @@ document.querySelectorAll('.quiz').forEach(q=>{
   const chk=mk('button','gold chk','Check answers'),sc=mk('span','score',`Score: \u2013/${qs.length}`),tmb=mk('button','tm',`Start ${mins}:00 timer`),tm=mk('span','timer'),rs=mk('button','rs','Reset');
   bar.append(chk,sc,tmb,tm,rs);if(q.dataset.shuffle!==undefined){const sh=mk('button','rs','Shuffle and try again');bar.append(sh);sh.onclick=()=>{rs.onclick();const ord=qs.map((_,k)=>k).sort(()=>Math.random()-.5);const qp=qs[0].parentNode,ap=as[0].parentNode;ord.forEach(k=>{qp.append(qs[k]);ap.append(as[k]);});};}q.insertBefore(bar,q.children[1]);
   let t0=Date.now(),iv=null;const sid=location.pathname.split('/').pop().replace('.html','')+'_'+q.id;
-  chk.onclick=()=>{let n=0;const given=[],right=[];q.querySelectorAll('.qfb').forEach(x=>x.remove());
+  chk.onclick=()=>{let n=0;const given=[],right=[],okKeys=[];q.querySelectorAll('.qfb').forEach(x=>x.remove());
     const ins=[...q.querySelectorAll('.ans-in')];if(!ins.some(x=>x.value.trim())){sc.textContent='Type at least one answer first.';return;}
     ins.forEach((inp,_k)=>{const i=+inp.dataset.i;if(!inp.value.trim()){inp.className='ans-in';inp.nextSibling.className='fb';inp.nextSibling.textContent='';given[i]='';right[i]='0';return;}const ok=window.IYP_MATCH(inp.value,as[i].textContent);
       inp.classList.toggle('ok',ok);inp.classList.toggle('bad',!ok);const fb=inp.nextSibling;fb.className='fb '+(ok?'ok':'bad');fb.textContent=ok?'\u2713 Correct':'\u2717 Answer: '+as[i].textContent.split(/:\s/)[0];
-      if(ok){n++;markReviewed(sid+'#'+(i+1));}else{const cz=cause(inp.value,as[i].textContent,tags[i],tr);feedback(q,qs[i],as[i].textContent,inp.value,tags[i],cz,src);
+      if(ok){n++;markReviewed(sid+'#'+(i+1));okKeys.push(sid+'#'+(i+1));}else{const cz=cause(inp.value,as[i].textContent,tags[i],tr);feedback(q,qs[i],as[i].textContent,inp.value,tags[i],cz,src);
         window.IYP_MISTAKE&&window.IYP_MISTAKE({section:sid,q:i+1,tag:tags[i],cause:tags[i].startsWith('L-')?cz:'',given:inp.value.slice(0,80),correct:as[i].textContent.split(/:\s/)[0].slice(0,120)}).catch(()=>{});}
       given[i]=inp.value.slice(0,80);right[i]=ok?'1':'0';});
     sc.textContent=`Score: ${n}/${qs.length}`;
+    if(okKeys.length&&window.IYP_LOADMIS)window.IYP_LOADMIS().then(m=>cloudReview((m||[]).filter(x=>okKeys.includes(x.section+'#'+x.q)))).catch(()=>{});
     window.IYP_SAVE&&window.IYP_SAVE(sid,n,qs.length,q.querySelector('h2').textContent).catch(()=>{});
     window.IYP_ATTEMPT&&window.IYP_ATTEMPT({section:sid,score:n,max:qs.length,timeSec:Math.round((Date.now()-t0)/1000),given,correct:as.map(a=>a.textContent.split(/:\s/)[0].trim().slice(0,80)),results:right.join(''),tags:tags.join(',')}).catch(()=>{});
     if(iv){clearInterval(iv);iv=null;}};
@@ -254,13 +263,13 @@ async function results(){const el=document.getElementById('results');if(!el||!wi
   el.append(splitCard(at),w,mk('div','grid g2'));el.lastChild.append(s,tk);el.append(mk('p','disclaimer','Practice results, not IELTS band scores.'));}
 async function mistakes(){const el=document.getElementById('mistakes');if(!el||!window.IYP_LOADMIS)return;let m=[];try{m=await window.IYP_LOADMIS();}catch(e){}
   el.replaceChildren();if(!m.length){el.append(mk('p',null,'No mistakes logged yet. They appear here when you check answers.'));return;}
-  const rv=reviewed();const isRev=x=>{const r=rv[x.section+'#'+x.q];return r&&(!x.date||new Date(r)>=x.date)?new Date(r):null;};
+  const rv=reviewed();const isRev=x=>{const c=revDate(x);if(c)return c;const r=rv[x.section+'#'+x.q];return r&&(!x.date||new Date(r)>=x.date)?new Date(r):null;};
   const groups={};m.forEach(x=>{(groups[x.tag]=groups[x.tag]||[]).push(x);});
   const order=Object.keys(groups).sort((a,b)=>groups[b].filter(x=>!isRev(x)).length-groups[a].filter(x=>!isRev(x)).length||a.localeCompare(b));
   const bar=mk('div','toolbar mfilter');const lab=mk('label',null,'Show skill: ');const sel=mk('select');sel.id='mfilter';lab.htmlFor='mfilter';
   sel.append(new Option('All skills ('+m.length+')',''));order.forEach(t=>sel.append(new Option(`${t} \u00b7 ${TAGS[t]||t} (${groups[t].length})`,t)));
   const hide=mk('label',null,' ');const cb=mk('input');cb.type='checkbox';cb.id='mhide';hide.prepend(cb);hide.append('Hide reviewed');bar.append(lab,sel,hide);
-  const note=mk('p','disclaimer','Retry opens the same practice set. A correct answer there marks the item as reviewed on this device. Your original mistake and score stay in your history.');
+  const note=mk('p','disclaimer','Retry opens the same practice set. A correct answer there, or Mark reviewed, marks the item as reviewed on all your devices (or on this device if it cannot be saved). Your original mistake and score stay in your history.');
   el.append(bar,note);const secs=[];
   order.forEach(t=>{const sec=mk('section','card mgroup');sec.dataset.tag=t;const open=groups[t].filter(x=>!isRev(x)).length;
     const h=mk('h3',null,`${TAGS[t]||t} (${t}) \u00b7 ${open} to review of ${groups[t].length}`);const lk=mk('p');lk.append(link(drillFor(t),'Practise this skill \u2192'));sec.append(h,lk);
@@ -268,7 +277,7 @@ async function mistakes(){const el=document.getElementById('mistakes');if(!el||!
     groups[t].forEach(x=>{const r=mk('tr');const pl=placeOf(x.section);const st=isRev(x);if(st)r.className='rev';
       const wtd=mk('td');wtd.append(link(pl.href,pl.label));
       const act=mk('td');const rt=link(pl.href,'Retry');rt.className='mbtn';rt.setAttribute('aria-label',`Retry ${pl.label}, question ${x.q}`);act.append(rt);
-      if(!st){const mb=mk('button','mbtn','Mark reviewed');mb.type='button';mb.onclick=()=>{markReviewed(x.section+'#'+x.q);mistakes();};act.append(' ',mb);}
+      if(!st){const mb=mk('button','mbtn','Mark reviewed');mb.type='button';mb.onclick=async()=>{mb.disabled=true;markReviewed(x.section+'#'+x.q);await cloudReview([x]);mistakes();};act.append(' ',mb);}
       const del=mk('button','mbtn subtle','Remove');del.type='button';del.onclick=async()=>{if(!confirm('Remove this entry from your mistake log? Your attempt history and scores are not changed.'))return;try{await window.IYP_DELMIS(x.id);r.remove();}catch(e){}};act.append(' ',del);
       r.append(mk('td',null,x.date?x.date.toLocaleDateString('en-GB'):''),wtd,mk('td',null,x.q),mk('td',null,x.given||'(blank)'),mk('td',null,x.correct),mk('td',null,x.cause||'\u2013'),mk('td',null,st?'Reviewed '+st.toLocaleDateString('en-GB'):'To review'),act);tb.append(r);});
     const heads=[...hr.children].map(x=>x.textContent);tb.querySelectorAll('tr').forEach(r=>[...r.children].forEach((c,i)=>{if(c.tagName==='TD'&&heads[i])c.dataset.l=heads[i];}));
