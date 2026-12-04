@@ -53,3 +53,5 @@ tr.rev td{color:#5b6070}
 label.nb{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:44px}
 label.nb input{width:22px;height:22px}
 @media (max-width:600px){.mgroup table,.mgroup tbody,.mgroup tr,.mgroup td{display:block;width:100%}.mgroup tr:first-child{position:absolute;left:-9999px}.mgroup tr{border:1px solid #ddd;border-radius:8px;margin:0 0 10px;padding:6px 10px;background:#fff}.mgroup td{border:0!important;background:none!important;color:inherit!important;padding:3px 0!important;text-align:left}.mgroup td[data-l]::before{content:attr(data-l) ': ';font-weight:700}.mgroup td:last-child::before{content:''}.mgroup td:last-child{display:flex;flex-wrap:wrap;gap:8px;padding-top:6px!important}}
+.mfilter label{display:inline-flex;align-items:center;min-height:44px}
+.mfilter input[type=checkbox]{width:24px;height:24px}
