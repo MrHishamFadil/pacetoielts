@@ -127,6 +127,42 @@ function explain(q,li,ansText,given,tag,cz,src){
       else if(cz==='number')fail=`The figure \u201c${g}\u201d is not the one given for this question; check the final figure the speaker confirms.`;
       else fail=`\u201c${g}\u201d is not in the ${where} in this form`+(evidence||why?'; compare it with the evidence above.':'.');}}
   const ty=qtype(li);return {key,why,evidence,auto,fail,type:/^questions?$/i.test(ty)?'':ty,tag,lesson:lessonFor(tag),covered:!!(why||evidence)};}
+// Answer form for completion items: use the word limit stated in that item's own instructions
+// (for example "ONE WORD AND/OR A NUMBER"), instead of the skill-tag text, which can say "Write one letter only".
+function wordLimitText(li){
+  const LIMIT=/(NO MORE THAN (?:ONE|TWO|THREE) WORDS?(?: AND\/OR A NUMBER)?(?: FROM THE PASSAGE)?|ONE WORD ONLY(?: FROM THE PASSAGE)?|(?:ONE|TWO|THREE) WORDS? AND\/OR A NUMBER)/i;
+  const LETTER=/(correct letter|choose the correct|one letter)/i;
+  const ol=li.closest('ol');if(!ol)return '';
+  const q=li.closest('.quiz')||document.body;
+  const num=+(ol.getAttribute('start')||1)+[...ol.children].indexOf(li);
+  let e=ol;
+  for(let k=0;k<8&&e;k++){
+    let s=e.previousElementSibling;const ps=[];while(s){ps.push(s);s=s.previousElementSibling;}
+    for(const p of ps){
+      if(p.matches('details.transcript,.transcript')||p.querySelector('details.transcript,.transcript'))continue;
+      const pc=p.cloneNode(true);pc.querySelectorAll('.qfb,.fb,.toolbar').forEach(x=>x.remove());
+      const t=pc.textContent.replace(/\s+/g,' ').trim();
+      const parts=[...t.matchAll(/Questions?\s*(\d+)\s*[\u2013\u2014-]\s*(\d+)\s*:/gi)];
+      let seg=null;
+      if(parts.length>1){for(let i=0;i<parts.length;i++){const a=+parts[i][1],b=+parts[i][2];if(num>=a&&num<=b){seg=t.slice(parts[i].index,i+1<parts.length?parts[i+1].index:t.length);break;}}
+        if(seg===null)continue;}
+      else seg=t;
+      const ml=seg.search(LIMIT),mc=seg.search(LETTER);
+      if(ml<0&&mc<0)continue;
+      if(mc>=0&&(ml<0||mc<ml))return '';
+      return seg.match(LIMIT)[1].toUpperCase().replace(/\s+/g,' ');
+    }
+    if(e===q)break;e=e.parentElement;}
+  return '';}
+function answerForm(li,ansText,tag){
+  const base=FORM[tag]||'';
+  if(!/listening|pt-l1-t1/.test(location.pathname))return base;
+  // pt-l1-t1: only its Listening sections; its Reading completion feedback keeps the existing text.
+  if(/pt-l1-t1/.test(location.pathname)){const sq=li.closest('.quiz');if(!sq||!/^listening/.test(sq.id||''))return base;}
+  const key=ansText.split(/:\s/)[0].trim();
+  if(/^[A-H]$/.test(key)||/^(TRUE|FALSE|NOT GIVEN|YES|NO)\b/i.test(key))return base;
+  if(/(^|\s)A[.)]\s/.test(li.textContent)&&/(^|\s)B[.)]\s/.test(li.textContent))return base;
+  return wordLimitText(li)||base;}
 window.IYP_EXPLAIN=explain;window.IYP_TEXT={inText,sentences,sourceOf,findSentence};
 function feedback(q,li,ansText,given,tag,cz,src){
   const x=explain(q,li,ansText,given,tag,cz,src);const box=mk('div','qfb');box.setAttribute('role','note');
@@ -136,7 +172,7 @@ function feedback(q,li,ansText,given,tag,cz,src){
   else rows.push(['Why this is the answer','No worked explanation for this item yet. Open the '+(sourceOf(q).kind==='transcript'?'transcript':'passage')+' and find the words that match the question.']);
   if(x.fail)rows.push(['Why your answer does not fit',x.fail]);
   rows.push(['Skill',`${tag} \u00b7 ${TAGS[tag]||''}${x.type?' ('+x.type+')':''}`]);
-  if(FORM[tag])rows.push(['Answer form',FORM[tag]]);
+  const af=answerForm(li,ansText,tag);if(af)rows.push(['Answer form',af]);
   if(cz&&tag.startsWith('L-')&&cz!=='spelling'&&cz!=='plural'&&cz!=='distractor')rows.push(['Likely cause',CAUSE[cz]]);
   rows.forEach(([k,v])=>{const p=mk('p');p.append(mk('strong',null,k+': '),v);box.append(p);});
   const p=mk('p');p.append(mk('strong',null,'Next: '),link(lessonFor(tag),'Review '+(TAGS[tag]||'this skill').toLowerCase()+' \u2192'));box.append(p);li.append(box);}
