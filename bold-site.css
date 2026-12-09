@@ -62,3 +62,6 @@ label.nb input{width:22px;height:22px}
 .pv-card{padding:14px;border-radius:10px;background:#f0f4db;border-left:6px solid #413b72}
 .pv-card p{margin:.4rem 0}
 .pv-note{font-size:.9rem;color:#5b6070}
+.hub-example{margin:22px 0 0;padding:14px;border:1px dashed #413b72;border-radius:12px;background:#fff;max-width:1000px}
+.hub-example img{display:block;width:100%;height:auto;border:1px solid #c8c5bf;border-radius:8px}
+.hub-example figcaption{margin-top:10px;font-size:14px;font-weight:700;color:#232324}
