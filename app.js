@@ -156,13 +156,16 @@ function wordLimitText(li){
   return '';}
 function answerForm(li,ansText,tag){
   const base=FORM[tag]||'';
-  if(!/listening|pt-l1-t1/.test(location.pathname))return base;
+  if(!/listening|pt-l1-t1|(^|\/)l-distractors\.html$/.test(location.pathname))return base;
   // pt-l1-t1: only its Listening sections; its Reading completion feedback keeps the existing text.
   if(/pt-l1-t1/.test(location.pathname)){const sq=li.closest('.quiz');if(!sq||!/^listening/.test(sq.id||''))return base;}
   const key=ansText.split(/:\s/)[0].trim();
   if(/^[A-H]$/.test(key)||/^(TRUE|FALSE|NOT GIVEN|YES|NO)\b/i.test(key))return base;
   if(/(^|\s)A[.)]\s/.test(li.textContent)&&/(^|\s)B[.)]\s/.test(li.textContent))return base;
-  return wordLimitText(li)||base;}
+  const wl=wordLimitText(li);if(wl)return wl;
+  // l-distractors lesson: its two gap-fill items have no stated word limit, so use a neutral gap-fill line instead of the L-DIST letter text.
+  if(/(^|\/)l-distractors\.html$/.test(location.pathname)&&/^Write one letter only/.test(base)&&li.querySelector('input')&&/_{2,}/.test(li.textContent))return 'Write the word or number you hear, spelled correctly.';
+  return base;}
 window.IYP_EXPLAIN=explain;window.IYP_TEXT={inText,sentences,sourceOf,findSentence};
 function feedback(q,li,ansText,given,tag,cz,src){
   const x=explain(q,li,ansText,given,tag,cz,src);const box=mk('div','qfb');box.setAttribute('role','note');
