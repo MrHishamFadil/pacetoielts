@@ -10,8 +10,8 @@ const fmt=d=>d?d.toLocaleString('en-GB',{timeZone:'Asia/Riyadh',dateStyle:'mediu
 const day=d=>d.toLocaleDateString('en-CA',{timeZone:'Asia/Riyadh'});
 const TAGS=()=>window.IYP_TAGS||{};const LESSON=t=>(window.IYP_LESSON||(()=>'lessons.html'))(t);
 const CRIT={writing:['Task achievement / response','Coherence and cohesion','Lexical resource','Grammatical range and accuracy'],speaking:['Fluency and coherence','Lexical resource','Grammatical range and accuracy','Pronunciation']};
-const PAGES=['','reading.html','listening.html','writing.html','writing-task1-overview.html','writing-task1-data.html','writing-task1-process.html','writing-task2-structure.html','speaking.html','vocabulary.html','lessons.html','mocks.html','diagnostic.html','l-sections-1-2.html','l-sections-3-4.html','l-predicting.html','l-keywords.html','l-specific-info.html','l-distractors.html','l-spelling-numbers.html','l-completion.html','l-mcq-matching.html','l-attitude.html','r-cohesion.html','r-guessing-context.html','listening-note-completion.html','listening-multiple-choice.html','listening-matching.html','listening-map-labelling.html','listening-sentence-completion.html','listening-distractors.html','listening-full-part.html','listening-test-1.html','listening-test-2.html','listening-test-3.html','reading-tfng.html','reading-headings.html','reading-matching-info.html','reading-completion.html','reading-multiple-choice.html','reading-short-answer.html','reading-full-passage-1.html','reading-test-1.html','reading-test-2.html','reading-test-3.html','plan-5-6.html','plan-6-65.html','plan-65-7.html','plan-7-plus.html'];
-let accessEpoch=0;let db,D={users:{},att:[],mis:[],members:{},classes:{},asg:[],subs:[],fb:{}},sel=null,showArchived=false;
+const PAGES=['','reading.html','listening.html','writing.html','writing-task1-overview.html','writing-task1-data.html','writing-task1-process.html','writing-task2-structure.html','speaking.html','vocabulary.html','lessons.html','mocks.html','diagnostic.html','l-sections-1-2.html','l-sections-3-4.html','l-predicting.html','l-keywords.html','l-specific-info.html','l-distractors.html','l-spelling-numbers.html','l-completion.html','l-mcq-matching.html','l-attitude.html','r-cohesion.html','r-guessing-context.html','listening-note-completion.html','listening-multiple-choice.html','listening-matching.html','listening-map-labelling.html','listening-sentence-completion.html','listening-distractors.html','listening-full-part.html','listening-test-1.html','listening-test-2.html','listening-test-3.html','listening-test-4.html','reading-tfng.html','reading-headings.html','reading-matching-info.html','reading-completion.html','reading-multiple-choice.html','reading-short-answer.html','reading-full-passage-1.html','reading-test-1.html','reading-test-2.html','reading-test-3.html','reading-test-4.html','reading-test-5.html','plan-5-6.html','plan-6-65.html','plan-65-7.html','plan-7-plus.html'];
+let accessEpoch=0;let db,D={users:{},att:[],mis:[],members:{},classes:{},asg:[],subs:[],fb:{},plans:{}},sel=null,psel=null,showArchived=false;
 function csvDl(rows,name){const q=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
   const b=new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();}
 function streak(uid){const days=new Set([...D.att.filter(a=>a.uid===uid).map(a=>day(a.date)),...D.subs.filter(s=>s.uid===uid).map(s=>day(s.createdAt))]);let n=0;const d=new Date();
@@ -19,9 +19,9 @@ function streak(uid){const days=new Set([...D.att.filter(a=>a.uid===uid).map(a=>
 function stats(uid){const at=D.att.filter(a=>a.uid===uid);const A=window.IYP_ANALYSE?window.IYP_ANALYSE(at):{sec:{},micro:{},weak:[],task:{}};
   const pc=k=>A.sec[k]?Math.round(100*A.sec[k][0]/A.sec[k][1])+'%':'\u2013';const u=D.users[uid]||{};const last=[u.lastSeen,...at.map(a=>a.date)].filter(Boolean).sort((x,y)=>y-x)[0];
   return {at,A,reading:pc('Reading'),listening:pc('Listening'),avg:at.length?Math.round(at.reduce((s,a)=>s+a.pct,0)/at.length):'',last,streak:streak(uid)};}
-const tabs=['Students','Tracker','Classes','Assignments','Marking','Report','Controls'];
+const tabs=['Students','Tracker','Plans','Classes','Assignments','Marking','Report','Controls'];
 function nav(){const n=$('tabs');n.replaceChildren();tabs.forEach(t=>n.append(btn(t,()=>show(t),'tab')));}
-function show(t){document.querySelectorAll('#tabs .tab').forEach(b=>b.classList.toggle('gold',b.textContent===t));const v=$('view');v.replaceChildren();({Students,Tracker,Classes,Assignments,Marking,Report,Controls})[t](v);}
+function show(t){document.querySelectorAll('#tabs .tab').forEach(b=>b.classList.toggle('gold',b.textContent===t));const v=$('view');v.replaceChildren();({Students,Tracker,Plans,Classes,Assignments,Marking,Report,Controls})[t](v);}
 async function colRefs(...path){try{return(await getDocs(collection(db,...path))).docs.map(d=>d.ref);}catch(e){return[];}}
 async function flushRefs(refs){const seen=new Set();const uniq=refs.filter(r=>{const k=r.path||String(r);if(seen.has(k))return false;seen.add(k);return true;});for(let i=0;i<uniq.length;i+=400){const b=writeBatch(db);uniq.slice(i,i+400).forEach(r=>b.delete(r));await b.commit();}}
 function isListedTutor(email){return ADMINS.includes(String(email||'').trim().toLowerCase());}
@@ -135,7 +135,11 @@ function card(s){const c=mk('div',null,'card');const u=D.users[s.uid]||{};c.appe
     if(typeof s.audio!=='string'||s.audio.length>900000||!['audio/webm','audio/ogg','audio/mp4'].includes(s.audioMime)||s.audio.length%4!==0||!/^[A-Za-z0-9+/]*={0,2}$/.test(s.audio))throw new Error('invalid audio');
     const b=Uint8Array.from(atob(s.audio),ch=>ch.charCodeAt(0));if(!b.length)throw new Error('empty audio');
     const a=mk('audio');a.controls=true;const url=URL.createObjectURL(new Blob([b],{type:s.audioMime}));a.src=url;
-    a.addEventListener('error',()=>{URL.revokeObjectURL(url);a.replaceWith(mk('p','Recording unavailable. You can still mark the submission.'));},{once:true});c.append(a);
+    a.addEventListener('error',()=>{URL.revokeObjectURL(url);a.replaceWith(mk('p','Recording unavailable. You can still mark the submission.'));},{once:true});
+    const ext=s.audioMime==='audio/ogg'?'ogg':s.audioMime==='audio/mp4'?'m4a':'webm';
+    const dl=mk('a','Download audio for lab','btn');dl.href=url;dl.download='speaking-'+(u.displayName||s.name||'student').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'-'+(s.task||'S2')+'-'+day(s.createdAt)+'.'+ext;dl.style.marginLeft='8px';
+    const aw=mk('div');aw.style.display='flex';aw.style.flexWrap='wrap';aw.style.alignItems='center';aw.style.gap='8px';aw.append(a,dl);c.append(aw);
+    c.append(mk('p','Analyzed in our lab — feedback returned within 72 hours.','disclaimer'));
   }catch(e){c.append(mk('p','Recording unavailable. You can still mark the submission.'));}}
   if(s.link){const a=mk('a','Open recording link');a.href=s.link;a.rel='noopener noreferrer';a.target='_blank';c.append(a);}
   const F=D.fb[s.id]||{};const g=mk('div',null,'formgrid');const bands=[];CRIT[s.kind].forEach((n,i)=>{const sl=mk('select');for(let b=9;b>=0;b-=0.5)sl.append(new Option(b,b));sl.value=F['c'+(i+1)]??6;const L=mk('label',n);L.append(sl);g.append(L);bands.push(sl);});
@@ -190,7 +194,7 @@ function Tracker(v){const T=window.PTI_TRACK;if(!T){v.append(mk('p','Tracker cou
   m.append(mk('p',`Mistake log entries: ${t.logged}`,'disclaimer'));v.append(m);}
 async function load(epoch){db=getFirestore(getApp());const ts=x=>x&&x.toDate?x.toDate():null;
   const [us,at,mi,me,cl,as,su,fb]=await Promise.all([getDocs(collection(db,'users')),getDocs(collectionGroup(db,'attempts')),getDocs(collectionGroup(db,'mistakes')),getDocs(collection(db,'members')),getDocs(collection(db,'classes')),getDocs(collection(db,'assignments')),getDocs(collection(db,'submissions')),getDocs(collection(db,'feedback'))]);
-  if(epoch!==accessEpoch)return;D={users:{},att:[],mis:[],members:{},classes:{},asg:[],subs:[],fb:{}};
+  if(epoch!==accessEpoch)return;D={users:{},att:[],mis:[],members:{},classes:{},asg:[],subs:[],fb:{},plans:{}};
   us.forEach(d=>{const x=d.data();D.users[d.id]={displayName:x.displayName,email:x.email,lastSeen:ts(x.lastSeen),archived:!!x.archived,archivedAt:ts(x.archivedAt)};});
   at.forEach(d=>{const x=d.data();D.att.push({...x,date:ts(x.date)||new Date(0)});});mi.forEach(d=>D.mis.push({...d.data(),uid:d.ref.parent.parent.id}));
   me.forEach(d=>D.members[d.id]=d.data());D.classes.all={name:'All students',code:''};cl.forEach(d=>{if(d.id!=='all')D.classes[d.id]=d.data();});as.forEach(d=>D.asg.push({id:d.id,...d.data(),due:ts(d.data().due)}));
@@ -214,3 +218,49 @@ async function Controls(v){
     const ul=mk('ul');Object.entries(D.members).filter(([,x])=>x.classId===id).forEach(([uid])=>{const u=D.users[uid]||{};const li=mk('li',(u.displayName||u.email||uid)+' ');
       li.append(btn('Remove from class',async()=>{if(!confirm(`Remove ${u.displayName||'this student'} from ${c.name}? They go back to All students next time they sign in.`))return;try{await deleteDoc(doc(db,'members',uid));delete D.members[uid];show('Controls');}catch(e){m.textContent='Could not remove.';}}));ul.append(li);});
     if(!ul.children.length)ul.append(mk('li','No students in this class.'));k.append(mk('h4','Students'),ul,m);v.append(k);});}
+
+async function Plans(v){
+  if(!D._plansLoaded){v.append(mk('p','Loading tutor plans…'));try{const pl=await getDocs(collectionGroup(db,'plan'));pl.forEach(d=>{if(d.id==='tutor'&&d.ref&&d.ref.parent&&d.ref.parent.parent){D.plans[d.ref.parent.parent.id]=d.data();}});D._plansLoaded=true;}catch(e){}v.replaceChildren();}
+  const uids=Object.keys(D.users).filter(uid=>!D.users[uid].archived&&!ADMINS.includes((D.users[uid].email||'').toLowerCase()));
+  const withPlan=uids.filter(uid=>D.plans[uid]);
+  const ordered=[...withPlan,...uids.filter(uid=>!D.plans[uid])];
+  if(!ordered.length){v.append(mk('p','No students yet.'));return;}
+  if(!psel||!ordered.includes(psel))psel=ordered[0];
+  const s=mk('select');ordered.forEach(uid=>{const u=D.users[uid]||{};s.append(new Option((u.displayName||u.email||uid)+(D.plans[uid]?' ★ Tutor Plan':''),uid));});
+  s.value=psel;s.onchange=()=>{psel=s.value;show('Plans');};
+  v.append(mk('label','Student '),s);
+  const plan=D.plans[psel];
+  const u=D.users[psel]||{};
+  if(!plan||!Array.isArray(plan.weeks)){
+    const c=mk('div',null,'card');c.append(mk('h3',(u.displayName||u.email||psel)+' — No custom tutor plan yet'),mk('p','Seed a plan at users/{uid}/plan/tutor to display a structured multi-week timeline here.'));v.append(c);return;
+  }
+  const att=D.att.filter(a=>a.uid===psel);
+  const doneSet=new Set(att.map(a=>String(a.section||'').toLowerCase()));
+  const isDone=t=>{const k=String(t.sectionKey||'').toLowerCase();return k&&(doneSet.has(k)||doneSet.has(k.replace(/_drill\d+$/,'')));};
+  const allTasks=plan.weeks.flatMap(w=>w.tasks||[]);
+  const doneCount=allTasks.filter(isDone).length;
+  const pct=allTasks.length?Math.round(100*doneCount/allTasks.length):0;
+  const head=mk('div',null,'card');
+  head.append(mk('h3',plan.title||'Tutor Study Plan'),mk('p',(u.displayName||'')+' ('+(u.email||'')+') · '+(plan.startDate||'')+' → '+(plan.endDate||'')+' ('+(plan.totalWeeks||plan.weeks.length)+' weeks)'));
+  if(plan.targetGoal)head.append(mk('p','Target: '+plan.targetGoal));
+  if(plan.baselineSummary)head.append(mk('p','Baseline: '+plan.baselineSummary,'disclaimer'));
+  const pr=mk('p','Live completion: ');pr.append(bar(pct),' ('+doneCount+'/'+allTasks.length+' heavy tasks)');head.append(pr);
+  if(att.length){
+    const latest=att.slice().sort((a,b)=>b.date-a.date).slice(0,5);
+    head.append(mk('h4','Latest recorded scores'),tbl(['Section','Score','Percent','Date'],latest.map(a=>[a.section,a.score+'/'+a.max,a.pct+'%',fmt(a.date)])));
+  }
+  v.append(head);
+  if(Array.isArray(plan.projectionCurve)&&plan.projectionCurve.length){
+    const pc=mk('div',null,'card');pc.append(mk('h3','Projected Band Progression'),
+      tbl(['Milestone','Overall','Reading','Listening','Writing','Speaking'],plan.projectionCurve.map(p=>[p.label||('Week '+p.week),p.overall,p.reading,p.listening,p.writing,p.speaking])));
+    v.append(pc);
+  }
+  const tl=mk('div',null,'card');tl.append(mk('h3',plan.weeks.length+'-Week Heavy-Workload Timeline'));
+  plan.weeks.forEach(w=>{
+    const wTasks=w.tasks||[];const wDone=wTasks.filter(isDone).length;
+    tl.append(mk('h4','Week '+w.week+' ('+(w.dateRange||'')+') — '+(w.phase||'')+' · '+wDone+'/'+wTasks.length+' done · Target Band '+(w.projectedBand?w.projectedBand.overall:'–')));
+    if(w.focus)tl.append(mk('p',w.focus,'disclaimer'));
+    tl.append(tbl(['Task','Skill','Est.','Status','Page'],wTasks.map(t=>[t.title,t.skill,(t.estMinutes||40)+'m',isDone(t)?'Done':'Pending',t.link])));
+  });
+  v.append(tl);
+}

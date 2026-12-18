@@ -53,7 +53,7 @@
 
   const personalMountEl = $('personal-practice-mount');
   let activeUserProfile = (window.IYP_USER && window.IYP_USER.uid) ? { ...window.IYP_USER } : null;
-  let studentData = { loaded: false, assignments: [], attempts: [], scores: {} };
+  let studentData = { loaded: false, assignments: [], attempts: [], scores: {}, mistakes: [], tutorPlan: null };
   let coachHistory = [];
 
   function syncTrackChrome() {
@@ -116,6 +116,205 @@
     } catch (_) {
       return '';
     }
+  }
+
+  function buildCompletedKeys(attempts, scores) {
+    const done = new Set();
+    for (const a of (attempts || [])) {
+      if (a && a.section) done.add(String(a.section).toLowerCase());
+    }
+    for (const k of Object.keys(scores || {})) {
+      done.add(String(k).toLowerCase());
+    }
+    return done;
+  }
+
+  function isTaskCompleted(task, doneSet) {
+    if (!task) return false;
+    const key = String(task.sectionKey || '').toLowerCase();
+    if (key && doneSet.has(key)) return true;
+    const base = key.replace(/_drill\d+$/, '');
+    if (base && doneSet.has(base)) return true;
+    return false;
+  }
+
+  function computeSmartSuggestions(plan, attempts, doneSet) {
+    const tips = [];
+    const lowAtt = (attempts || []).filter(a => a.max >= 3 && a.pct < 75).sort((a, b) => a.pct - b.pct)[0];
+    if (lowAtt) {
+      tips.push({
+        label: 'Fix lowest recorded section',
+        text: lowAtt.section + ' (' + lowAtt.score + '/' + lowAtt.max + ', ' + lowAtt.pct + '%) — review distractors & re-attempt similar tasks.',
+        href: 'mistakes.html'
+      });
+    }
+    const skillsSeen = new Set((attempts || []).map(a => {
+      const s = String(a.section || '').toLowerCase();
+      if (s.includes('read') || s.startsWith('r-')) return 'Reading';
+      if (s.includes('listen') || s.startsWith('l-')) return 'Listening';
+      if (s.includes('writ')) return 'Writing';
+      if (s.includes('speak')) return 'Speaking';
+      return '';
+    }).filter(Boolean));
+    for (const sk of ['Reading', 'Writing', 'Speaking']) {
+      if (!skillsSeen.has(sk)) {
+        const nextForSkill = (plan.weeks || []).flatMap(w => w.tasks || []).find(t => t.skill === sk && !isTaskCompleted(t, doneSet));
+        if (nextForSkill) {
+          tips.push({
+            label: 'Launch untouched skill: ' + sk,
+            text: nextForSkill.title + ' (' + (nextForSkill.estMinutes || 40) + ' min)',
+            href: nextForSkill.link
+          });
+        }
+      }
+      if (tips.length >= 3) break;
+    }
+    const nextHeavy = (plan.weeks || []).flatMap(w => w.tasks || []).find(t => !isTaskCompleted(t, doneSet));
+    if (nextHeavy && !tips.some(x => x.href === nextHeavy.link)) {
+      tips.push({
+        label: 'Next heavy-session task',
+        text: nextHeavy.title + ' (' + (nextHeavy.estMinutes || 45) + ' min · ' + (nextHeavy.intensity || 'Heavy') + ')',
+        href: nextHeavy.link
+      });
+    }
+    return tips.slice(0, 3);
+  }
+
+  function renderProjectionSvg(curve) {
+    const pts = Array.isArray(curve) && curve.length >= 2 ? curve : [
+      { label: 'Start', overall: 6.5 },
+      { label: 'Week 7', overall: 7.5 },
+      { label: 'Week 14', overall: 8.0 }
+    ];
+    const W = 520, H = 138, padL = 36, padR = 20, padT = 18, padB = 28;
+    const minB = 5.5, maxB = 9.0;
+    const xOf = (i) => padL + (i * (W - padL - padR)) / Math.max(1, pts.length - 1);
+    const yOf = (b) => padT + ((maxB - Math.max(minB, Math.min(maxB, Number(b || 6.5)))) / (maxB - minB)) * (H - padT - padB);
+    const poly = pts.map((p, i) => xOf(i).toFixed(1) + ',' + yOf(p.overall).toFixed(1)).join(' ');
+    const grid = [6.0, 7.0, 8.0, 9.0].map(b => {
+      const y = yOf(b).toFixed(1);
+      return '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="rgba(255,255,255,0.16)" stroke-dasharray="3 3"/>' +
+        '<text x="4" y="' + (Number(y) + 4) + '" fill="rgba(255,255,255,0.75)" font-size="10">B' + b.toFixed(0) + '</text>';
+    }).join('');
+    const dots = pts.map((p, i) => {
+      const x = xOf(i).toFixed(1), y = yOf(p.overall).toFixed(1);
+      return '<circle cx="' + x + '" cy="' + y + '" r="4.5" fill="#d7ff64" stroke="#0c2419" stroke-width="1.5"/>' +
+        '<text x="' + x + '" y="' + (Number(y) - 8) + '" text-anchor="middle" fill="#d7ff64" font-size="10" font-weight="700">' + Number(p.overall).toFixed(1) + '</text>' +
+        '<text x="' + x + '" y="' + (H - 8) + '" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-size="10">' + esc(p.label || ('W' + p.week)) + '</text>';
+    }).join('');
+    return '<svg class="pp-proj-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Projected IELTS Band Progression Timeline">' +
+      grid +
+      '<polyline fill="none" stroke="#d7ff64" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="' + poly + '"/>' +
+      dots + '</svg>';
+  }
+
+  function renderTutorPlanBlock(plan, attempts, scores) {
+    if (!plan || !Array.isArray(plan.weeks) || !plan.weeks.length) return '';
+    const doneSet = buildCompletedKeys(attempts, scores);
+    const allTasks = plan.weeks.flatMap(w => w.tasks || []);
+    const doneCount = allTasks.filter(t => isTaskCompleted(t, doneSet)).length;
+    const totalCount = allTasks.length;
+    const pct = totalCount ? Math.round((100 * doneCount) / totalCount) : 0;
+
+    const currentWeek = plan.weeks.find(w => (w.tasks || []).some(t => !isTaskCompleted(t, doneSet))) || plan.weeks[0];
+    const suggestions = computeSmartSuggestions(plan, attempts, doneSet);
+    const lastPt = (plan.projectionCurve && plan.projectionCurve.length) ? plan.projectionCurve[plan.projectionCurve.length - 1] : null;
+
+    return `
+      <div class="pp-plan-wrap" id="tutor-14w-plan">
+        <div class="pp-plan-head">
+          <div>
+            <span class="pp-badge">Tutor-Designed Intensive Plan · ${esc(plan.totalWeeks || plan.weeks.length)} Weeks</span>
+            <h3 style="margin:6px 0 2px;font-size:1.12rem">${esc(plan.title || 'My 14-Week Intensive Plan & Progress Projection')}</h3>
+            ${plan.targetGoal ? '<p style="margin:0;font-size:0.86rem;opacity:0.9">' + esc(plan.targetGoal) + '</p>' : ''}
+          </div>
+          <a class="pp-speaking-cta" href="speaking.html#speaking-lab">🎙️ Speaking Lab (72h review) →</a>
+        </div>
+
+        <div class="pp-progress-row">
+          <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:4px">
+            <strong>Live Plan Completion</strong>
+            <span>${doneCount} / ${totalCount} heavy tasks (${pct}%)</span>
+          </div>
+          <div class="pp-progress-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+            <div class="pp-progress-fill" style="width:${Math.max(pct, 3)}%"></div>
+          </div>
+        </div>
+
+        <div class="pp-grid" style="margin-top:12px">
+          <div class="pp-panel">
+            <h4 style="margin:0 0 6px;font-size:0.95rem;color:#fff">Band Projection Timeline</h4>
+            ${renderProjectionSvg(plan.projectionCurve)}
+            ${lastPt ? '<p style="margin:6px 0 0;font-size:0.78rem;opacity:0.88">Week 14 Targets: Reading ' + lastPt.reading + ' · Listening ' + lastPt.listening + ' · Writing ' + lastPt.writing + ' · Speaking ' + lastPt.speaking + '</p>' : ''}
+          </div>
+
+          <div class="pp-panel">
+            <h4 style="margin:0 0 6px;font-size:0.95rem;color:#fff">What to do next to boost your band</h4>
+            <ul class="pp-list">
+              ${suggestions.map(s => `
+                <li>
+                  <div>
+                    <div style="font-size:0.75rem;color:var(--lime);font-weight:700">${esc(s.label)}</div>
+                    <div style="font-size:0.84rem">${esc(s.text)}</div>
+                  </div>
+                  <a href="${esc(s.href)}" style="font-weight:700;white-space:nowrap">Start →</a>
+                </li>
+              `).join('')}
+            </ul>
+          </div>
+        </div>
+
+        <div class="pp-week-card">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center">
+            <div>
+              <span style="font-size:0.76rem;color:var(--lime);font-weight:700">CURRENT HEAVY SESSION · WEEK ${currentWeek.week} (${esc(currentWeek.dateRange || '')})</span>
+              <h4 style="margin:2px 0;font-size:1rem;color:#fff">${esc(currentWeek.phase || '')}</h4>
+            </div>
+            ${currentWeek.projectedBand ? '<span class="pp-badge">Target Overall: Band ' + currentWeek.projectedBand.overall + '</span>' : ''}
+          </div>
+          <p style="margin:4px 0 10px;font-size:0.85rem;opacity:0.9">${esc(currentWeek.focus || '')}</p>
+          <div class="pp-task-list">
+            ${(currentWeek.tasks || []).map(t => {
+              const done = isTaskCompleted(t, doneSet);
+              return `
+                <a class="pp-task-row ${done ? 'is-done' : ''}" href="${esc(t.link)}">
+                  <div>
+                    <strong>${done ? '✓ ' : ''}${esc(t.title)}</strong>
+                    <div style="font-size:0.76rem;opacity:0.8">${esc(t.skill)} · ~${t.estMinutes || 40} min · ${esc(t.intensity || 'Heavy')}</div>
+                  </div>
+                  <span style="font-weight:700;white-space:nowrap">${done ? 'Review →' : 'Launch →'}</span>
+                </a>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <details class="pp-accordion">
+          <summary>View full ${plan.weeks.length}-week timeline (${esc(plan.startDate || '')} → ${esc(plan.endDate || '')})</summary>
+          <div class="pp-accordion-body">
+            ${plan.weeks.map(w => {
+              const wDone = (w.tasks || []).filter(t => isTaskCompleted(t, doneSet)).length;
+              const wTot = (w.tasks || []).length;
+              return `
+                <div class="pp-mini-week">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px">
+                    <strong>Week ${w.week}: ${esc(w.dateRange || '')} — ${esc(w.phase || '')}</strong>
+                    <span style="font-size:0.78rem;color:var(--lime)">${wDone}/${wTot} done · Proj. Band ${w.projectedBand ? w.projectedBand.overall : '–'}</span>
+                  </div>
+                  <p style="margin:3px 0 6px;font-size:0.8rem;opacity:0.86">${esc(w.focus || '')}</p>
+                  <ul class="pp-list">
+                    ${(w.tasks || []).map(t => {
+                      const done = isTaskCompleted(t, doneSet);
+                      return `<li><span>${done ? '✓ ' : ''}${esc(t.title)} <em style="opacity:0.75">(${esc(t.skill)}, ${t.estMinutes || 40}m)</em></span><a href="${esc(t.link)}">${done ? 'Done' : 'Open →'}</a></li>`;
+                    }).join('')}
+                  </ul>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </details>
+      </div>
+    `;
   }
 
   function renderPersonalPractice() {
@@ -187,6 +386,8 @@
           </div>
         </div>
 
+        ${renderTutorPlanBlock(studentData.tutorPlan, studentData.attempts, studentData.scores)}
+
         <h3 style="margin:16px 0 0;font-size:0.98rem">Today’s Tutor-Recommended Practice</h3>
         <div class="pp-pack">
           ${packItems.map(it => `
@@ -203,7 +404,7 @@
 
   function loadPersonalPracticeData(profile) {
     if (!profile || !profile.uid) {
-      studentData = { loaded: false, assignments: [], attempts: [], scores: {} };
+      studentData = { loaded: false, assignments: [], attempts: [], scores: {}, mistakes: [], tutorPlan: null };
       renderPersonalPractice();
       return;
     }
@@ -212,7 +413,7 @@
     if (typeof window.PTI_LOAD_STUDENT_PRACTICE === 'function') {
       window.PTI_LOAD_STUDENT_PRACTICE(profile).then((res) => {
         if (!activeUserProfile || activeUserProfile.uid !== targetUid) return;
-        studentData = { loaded: true, ...(res || { assignments: [], attempts: [], scores: {} }) };
+        studentData = { loaded: true, ...(res || { assignments: [], attempts: [], scores: {}, mistakes: [], tutorPlan: null }) };
         renderPersonalPractice();
       }).catch(() => {});
     }
