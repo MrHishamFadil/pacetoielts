@@ -141,6 +141,10 @@ function card(s){const c=mk('div',null,'card');const u=D.users[s.uid]||{};c.appe
     const aw=mk('div');aw.style.display='flex';aw.style.flexWrap='wrap';aw.style.alignItems='center';aw.style.gap='8px';aw.append(a,dl);c.append(aw);
     c.append(mk('p','Analyzed in our lab — feedback returned within 72 hours.','disclaimer'));
   }catch(e){c.append(mk('p','Recording unavailable. You can still mark the submission.'));}}
+  if(s.kind==='speaking'&&!D.fb[s.id]&&s.createdAt instanceof Date&&s.createdAt.getTime()>0){
+    const due=new Date(s.createdAt.getTime()+72*3600*1000);const over=Date.now()>due.getTime();
+    const sla=mk('p',`72-hour feedback deadline: ${fmt(due)} (Riyadh)${over?' — OVERDUE':''}`,'disclaimer speaking-sla');
+    sla.style.fontWeight='700';if(over)sla.style.color='#b00020';c.append(sla);}
   if(s.link){const a=mk('a','Open recording link');a.href=s.link;a.rel='noopener noreferrer';a.target='_blank';c.append(a);}
   const F=D.fb[s.id]||{};const g=mk('div',null,'formgrid');const bands=[];CRIT[s.kind].forEach((n,i)=>{const sl=mk('select');for(let b=9;b>=0;b-=0.5)sl.append(new Option(b,b));sl.value=F['c'+(i+1)]??6;const L=mk('label',n);L.append(sl);g.append(L);bands.push(sl);});
   const ov=mk('select');for(let b=9;b>=0;b-=0.5)ov.append(new Option(b,b));const calc=()=>{ov.value=Math.round(bands.reduce((a,b)=>a+ +b.value,0)/4*2)/2;};bands.forEach(b=>b.onchange=calc);if(F.overall!=null)ov.value=F.overall;else calc();

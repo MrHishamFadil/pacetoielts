@@ -232,4 +232,43 @@ test('copy hygiene: zero "SAR 0" in journey HTML/JS files', () => {
   }
 });
 
+// 7. Raw integer 85% mastery gate (ChatGPT/Wabi hardening): rounding must never promote below-threshold accuracy
+test('mastery gate: 11/13 (84.615%) FAILS the 85% gate; 17/20 (85.0%) PASSES (exact integer math before rounding)', () => {
+  const { E } = loadJourneyEnv();
+  assert.equal(Math.round((11 / 13) * 100), 85, 'Sanity: 11/13 rounds UP to 85 for display');
+
+  const mk = (correct, attempts, distinct) => ({
+    attempts, correct, wrong: attempts - correct, solved: correct > 0,
+    distinctQuestions: Array.from({ length: distinct }, (_, i) => 'q' + (i + 1)),
+    firstAttemptAt: new Date(Date.UTC(2026, 11, 1)).toISOString(),
+    passedSpacedReview: true, repeatedDifficulty: false
+  });
+
+  const r1113 = E.evaluateAdaptiveBand(mk(11, 13, 4), 'academic');
+  assert.notEqual(r1113.tier, 'mastered', '11/13 must not be Mastered');
+  assert.notEqual(r1113.tier, 'review-pending', '11/13 must not reach review-pending');
+  assert.equal(r1113.tier, 'tempo', '11/13 stays at Exam tempo');
+
+  const r1720 = E.evaluateAdaptiveBand(mk(17, 20, 4), 'academic');
+  assert.equal(r1720.tier, 'mastered', '17/20 (exactly 85%) passes the gate');
+
+  // Without spaced review, 17/20 is review-pending, 11/13 still is not
+  const p1720 = E.evaluateAdaptiveBand({ ...mk(17, 20, 4), passedSpacedReview: false }, 'academic');
+  assert.equal(p1720.tier, 'review-pending');
+  const p1113 = E.evaluateAdaptiveBand({ ...mk(11, 13, 4), passedSpacedReview: false }, 'academic');
+  assert.equal(p1113.tier, 'tempo');
+
+  // Graded review promotion path also respects the raw gate
+  const s = E.setActiveUser('raw-gate');
+  const t0 = Date.UTC(2026, 11, 1, 9, 0, 0);
+  for (let i = 0; i < 13; i++) {
+    E.recordAttempt(s, { skillId: 'listening', questionId: 'lq' + i, isCorrect: i < 11, question: 'LQ' + i, chosen: 'x', nowMs: t0 + i * 1000 });
+  }
+  assert.equal(s.skills.listening.correct, 11);
+  assert.equal(s.skills.listening.attempts, 13);
+  const g = E.recordGradedReview(s, 'listening', true, t0 + 26 * 3600 * 1000);
+  assert.notEqual(s.skills.listening.masteryLevel, 'mastered', '11/13 cannot be promoted to Mastered by a graded review pass');
+  assert.ok(!g.evalRes || g.evalRes.tier !== 'mastered');
+});
+
 console.log('\nSUMMARY: ' + passed + '/' + passed + ' journey-engine unit tests PASSED');

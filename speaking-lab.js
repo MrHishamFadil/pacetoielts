@@ -98,8 +98,32 @@ function buildSpeakingLab() {
   notes.placeholder = 'Optional self-notes or key vocabulary you used...';
   notes.style.width = '100%';
 
+  const consentWrap = mk('label', 'speaking-consent');
+  consentWrap.style.display = 'flex';
+  consentWrap.style.gap = '8px';
+  consentWrap.style.alignItems = 'flex-start';
+  consentWrap.style.margin = '10px 0';
+  consentWrap.style.fontSize = '0.92rem';
+  const consentBox = mk('input');
+  consentBox.type = 'checkbox';
+  consentBox.id = 'speaking-lab-consent';
+  consentBox.style.marginTop = '3px';
+  consentWrap.append(consentBox, mk('span', null, 'I consent to Mr Hisham reviewing my audio recording for IELTS feedback; recordings can be removed anytime via Privacy or Admin'));
+  const retentionNote = mk('p', 'disclaimer', 'Privacy: your recording is stored only so Mr Hisham can analyse it and return feedback. It is kept no longer than needed for that feedback, and you can ask for it to be deleted at any time via the Privacy page or by asking Mr Hisham (Admin). Local practice recordings never leave your device unless you submit them.');
+  const feedbackTarget = mk('p', 'disclaimer speaking-feedback-target');
+  feedbackTarget.id = 'speaking-feedback-target';
+  feedbackTarget.hidden = true;
+
   const submitBtn = mk('button', 'btn gold', 'Submit to Speaking Lab (72h feedback)');
+  submitBtn.id = 'speaking-lab-submit';
   submitBtn.disabled = true;
+  let audioReady = false;
+  const syncSubmit = () => { submitBtn.disabled = !(audioReady && consentBox.checked); };
+  consentBox.onchange = () => {
+    syncSubmit();
+    if (audioReady && !consentBox.checked) statusMsg.textContent = 'Tick the consent box above to enable submission to the Speaking Lab.';
+  };
+  const fmtTarget = ms => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' (Riyadh time)';
   const statusMsg = mk('p', 'disclaimer', 'Record your response above to listen back or submit for lab analysis.');
 
   let mr = null, chunks = [], recIv = null, recTo = null, audioB64 = '', audioMime = '', recSec = 0, blobUrl = '';
@@ -135,11 +159,13 @@ function buildSpeakingLab() {
         });
         if (b64.length > 900000) {
           audioB64 = '';
-          submitBtn.disabled = true;
+          audioReady = false;
+          syncSubmit();
           statusMsg.textContent = 'Recording exceeded the 2-minute lab upload limit. You can still play/download it locally or record a slightly shorter take.';
         } else {
           audioB64 = b64;
-          submitBtn.disabled = false;
+          audioReady = true;
+          syncSubmit();
           statusMsg.textContent = 'Recording ready (' + Math.round(b64.length / 1365) + ' KB). Listen back, re-record, or submit for 72-hour lab feedback.';
         }
       };
@@ -157,6 +183,7 @@ function buildSpeakingLab() {
 
   submitBtn.onclick = async () => {
     if (!audioB64) { statusMsg.textContent = 'Please record your answer first.'; return; }
+    if (!consentBox.checked) { statusMsg.textContent = 'Please tick the consent box before submitting your recording.'; syncSubmit(); return; }
     if (!getApps().length) { statusMsg.textContent = 'Please sign in with Google at the top of the page to submit to the Speaking Lab.'; return; }
     const auth = getAuth(getApp());
     const user = auth.currentUser;
@@ -195,9 +222,14 @@ function buildSpeakingLab() {
         link: '',
         createdAt: serverTimestamp()
       });
+      const targetMs = Date.now() + 72 * 3600 * 1000;
       statusMsg.textContent = 'Submitted to Mr Hisham’s Speaking Lab — feedback returned within 72 hours. You can keep recording locally for extra fluency practice.';
+      feedbackTarget.textContent = '72-hour feedback target: by ' + fmtTarget(targetMs) + '.';
+      feedbackTarget.hidden = false;
+      audioReady = false;
+      consentBox.checked = false;
     } catch (e) {
-      submitBtn.disabled = false;
+      syncSubmit();
       statusMsg.textContent = (e && e.code === 'permission-denied')
         ? 'Your weekly Speaking Lab slot is already used (next slot opens ' + nextWeekDate(now) + '). Unlimited local practice and playback stay open!'
         : 'Could not submit right now. Please check your connection and try again.';
@@ -205,7 +237,7 @@ function buildSpeakingLab() {
   };
 
   ctrlBar.append(recBtn, dlLink, submitBtn);
-  sec.append(selLabel, promptBox, timerBar, ctrlBar, player, notes, statusMsg);
+  sec.append(selLabel, promptBox, timerBar, ctrlBar, player, notes, consentWrap, retentionNote, statusMsg, feedbackTarget);
   host.prepend(sec);
 }
 

@@ -12,12 +12,15 @@ function toDateIso(v) {
 }
 
 window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
-  const empty = { assignments: [], attempts: [], scores: {}, mistakes: [], tutorPlan: null };
+  const empty = { assignments: [], attempts: [], scores: {}, mistakes: [], tutorPlan: null, error: false, errorMessage: '' };
   if (!user || !user.uid) return empty;
+  // Track partial Firestore failures so the UI never mistakes a load error for "no practice yet".
+  const failures = [];
+  const noteFail = (label) => (err) => { failures.push(label); return null; };
   try {
     const [attempts, scores] = await Promise.all([
-      typeof window.IYP_LOADATT === 'function' ? window.IYP_LOADATT().catch(() => []) : Promise.resolve([]),
-      typeof window.IYP_LOADP === 'function' ? window.IYP_LOADP().catch(() => ({})) : Promise.resolve({})
+      typeof window.IYP_LOADATT === 'function' ? window.IYP_LOADATT().catch((e) => { noteFail('attempts')(e); return []; }) : Promise.resolve([]),
+      typeof window.IYP_LOADP === 'function' ? window.IYP_LOADP().catch((e) => { noteFail('scores')(e); return {}; }) : Promise.resolve({})
     ]);
 
     let assignments = [];
@@ -27,10 +30,10 @@ window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
     if (getApps().length > 0) {
       const db = getFirestore(getApp());
       const [asgStudent, asgAll, planSnap, misSnap] = await Promise.all([
-        getDocs(query(collection(db, 'assignments'), where('studentUid', '==', user.uid))).catch(() => ({ docs: [] })),
-        getDocs(query(collection(db, 'assignments'), where('classId', '==', 'all'))).catch(() => ({ docs: [] })),
-        getDoc(doc(db, 'users', user.uid, 'plan', 'tutor')).catch(() => null),
-        getDocs(collection(db, 'users', user.uid, 'mistakes')).catch(() => ({ docs: [] }))
+        getDocs(query(collection(db, 'assignments'), where('studentUid', '==', user.uid))).catch((e) => { noteFail('assignments')(e); return { docs: [] }; }),
+        getDocs(query(collection(db, 'assignments'), where('classId', '==', 'all'))).catch((e) => { noteFail('assignments')(e); return { docs: [] }; }),
+        getDoc(doc(db, 'users', user.uid, 'plan', 'tutor')).catch((e) => { noteFail('plan')(e); return null; }),
+        getDocs(collection(db, 'users', user.uid, 'mistakes')).catch((e) => { noteFail('mistakes')(e); return { docs: [] }; })
       ]);
 
       const seen = new Set();
@@ -74,8 +77,12 @@ window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
       date: toDateIso(a.date)
     })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-    return { assignments, attempts: normAttempts, scores: scores || {}, mistakes, tutorPlan };
+    return {
+      assignments, attempts: normAttempts, scores: scores || {}, mistakes, tutorPlan,
+      error: failures.length > 0,
+      errorMessage: failures.length > 0 ? ('Could not load: ' + Array.from(new Set(failures)).join(', ')) : ''
+    };
   } catch (_) {
-    return empty;
+    return { ...empty, error: true, errorMessage: 'Could not load your practice data right now.' };
   }
 };

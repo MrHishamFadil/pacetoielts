@@ -174,7 +174,12 @@
       };
     }
 
+    // Display-only rounded percentage. Mastery decisions NEVER use this rounded value.
     const accuracy = Math.round((skillStats.correct / skillStats.attempts) * 100);
+    const attemptsN = Number(skillStats.attempts) || 0;
+    const correctN = Number(skillStats.correct) || 0;
+    // Exact integer comparison BEFORE display rounding: e.g. 11/13 = 84.615% must FAIL an 85% gate.
+    const meetsAccuracy = (thresholdPct) => attemptsN > 0 && (correctN * 100) >= (attemptsN * thresholdPct);
     const distinctCount = Array.isArray(skillStats.distinctQuestions) ? skillStats.distinctQuestions.length : 0;
 
     if (skillStats.repeatedDifficulty && accuracy < 70) {
@@ -237,7 +242,7 @@
         nextAction: 'guided'
       };
     }
-    if (accuracy < cfg.minAccuracyPct) {
+    if (!meetsAccuracy(cfg.minAccuracyPct)) {
       return {
         tier: 'tempo',
         accuracy,

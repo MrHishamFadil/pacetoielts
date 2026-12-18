@@ -335,17 +335,162 @@
     const scoreKeys = Object.keys(studentData.scores || {});
     const latestScoreObj = !latestAtt && scoreKeys.length ? studentData.scores[scoreKeys[0]] : null;
 
-    const packItems = isGT ? [
-      { title: '1. Listening Precision Drill', sub: 'Same format in GT & Academic · distractors & spelling', href: 'listening.html', ext: false },
-      { title: '2. Speaking Part 3 Reasoning', sub: 'Same format in GT & Academic · extended answers', href: 'speaking.html', ext: false },
-      { title: '3. Official GT Reading Samples ↗', sub: 'Everyday & workplace texts on IELTS.org', href: D.meta.officialLinks.testFormat, ext: true },
-      { title: '4. Official GT Writing Letters ↗', sub: 'Formal, semi-formal & informal letters', href: D.meta.officialLinks.generalTraining, ext: true }
+  // History-aware daily pack: derived from the learner's real attempts, scores, assignments and tutor plan.
+  // Excludes anything already covered (attempts/scores done, completed plan tasks, plan.excludedCovered).
+  function skillOfText(t) {
+    const s = String(t || '').toLowerCase();
+    if (s.includes('read') || /(^|[^a-z])r-|reading-test/.test(s)) return 'reading';
+    if (s.includes('listen') || /(^|[^a-z])l-|listening-test/.test(s)) return 'listening';
+    if (s.includes('writ') || /(^|[^a-z])w[12]\b/.test(s)) return 'writing';
+    if (s.includes('speak') || /(^|[^a-z])s[123]\b/.test(s)) return 'speaking';
+    if (s.includes('vocab')) return 'vocabulary';
+    return '';
+  }
+
+  function normKey(t) {
+    return String(t || '').toLowerCase().replace(/\.html.*$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+
+  function buildCoveredSet(sd) {
+    const covered = buildCompletedKeys(sd.attempts, sd.scores);
+    for (const k of Object.keys(sd.scores || {})) {
+      const sc = sd.scores[k] || {};
+      if (sc.title) covered.add(String(sc.title).toLowerCase());
+    }
+    const plan = sd.tutorPlan;
+    if (plan && Array.isArray(plan.excludedCovered)) {
+      for (const x of plan.excludedCovered) {
+        if (!x) continue;
+        if (typeof x === 'string') { covered.add(x.toLowerCase()); covered.add(normKey(x)); }
+        else if (typeof x === 'object') {
+          for (const f of ['sectionKey', 'link', 'title', 'id']) if (x[f]) { covered.add(String(x[f]).toLowerCase()); covered.add(normKey(x[f])); }
+        }
+      }
+    }
+    return covered;
+  }
+
+  function isCoveredItem(item, covered, doneSet) {
+    if (item.task && isTaskCompleted(item.task, doneSet)) return true;
+    const cands = [item.href, item.title, item.sectionKey, item.task && item.task.sectionKey, item.task && item.task.title]
+      .filter(Boolean).map(x => String(x).toLowerCase());
+    for (const c of cands) {
+      if (covered.has(c) || covered.has(normKey(c))) return true;
+      const base = c.replace(/\.html.*$/, '');
+      if (base && base !== c && (covered.has(base) || covered.has(normKey(base)))) return true;
+    }
+    // Match by page slug appearing inside a recorded section name, e.g. "listening-test-1"
+    const slug = normKey(String(item.href || '').replace(/\.html.*$/, ''));
+    if (slug && slug.length > 5) {
+      for (const c of covered) if (normKey(c).includes(slug)) return true;
+    }
+    return false;
+  }
+
+  function computeHistoryAwarePack(sd, isGT) {
+    const attempts = sd.attempts || [];
+    const scores = sd.scores || {};
+    const plan = sd.tutorPlan;
+    const doneSet = buildCompletedKeys(attempts, scores);
+    const covered = buildCoveredSet(sd);
+
+    // Per-skill evidence from real history
+    const stats = {};
+    const note = (skill, pct) => {
+      if (!skill) return;
+      stats[skill] = stats[skill] || { n: 0, sum: 0 };
+      stats[skill].n += 1;
+      if (typeof pct === 'number' && !Number.isNaN(pct)) stats[skill].sum += pct;
+    };
+    for (const a of attempts) note(skillOfText(a.section), Number(a.pct));
+    for (const k of Object.keys(scores)) {
+      const sc = scores[k] || {};
+      const pct = sc.total ? Math.round(100 * Number(sc.score || 0) / Number(sc.total)) : null;
+      note(skillOfText(k + ' ' + (sc.title || '')), pct);
+    }
+    const skillRank = (skill) => {
+      const st = stats[skill];
+      if (!st || !st.n) return 0;            // untouched skill: highest priority
+      return 1 + (st.sum / st.n) / 100;      // practised: weaker average first
+    };
+    const skillNote = (skill) => {
+      const st = stats[skill];
+      if (!st || !st.n) return 'not practised yet in your recorded history';
+      return 'your recorded average ' + Math.round(st.sum / st.n) + '% across ' + st.n + ' item' + (st.n === 1 ? '' : 's');
+    };
+
+    const pool = [];
+    // 1. Pending tutor assignments first
+    for (const a of (sd.assignments || [])) {
+      if (a.done) continue;
+      pool.push({ title: a.title, href: a.href, skill: skillOfText(a.kind + ' ' + a.title + ' ' + a.href), why: 'Assigned by Mr Hisham' + (a.due ? ' · due ' + formatShortDate(a.due) : ''), source: 0 });
+    }
+    // 2. Next incomplete tutor-plan tasks (plan already excludes covered work)
+    if (plan && Array.isArray(plan.weeks)) {
+      for (const t of plan.weeks.flatMap(w => w.tasks || [])) {
+        pool.push({ title: t.title, href: t.link, skill: skillOfText(t.skill) || skillOfText(t.link), why: 'From your tutor plan · ' + (t.estMinutes || 40) + ' min', source: 1, task: t, sectionKey: t.sectionKey });
+      }
+    }
+    // 3. Catalogue fallback (original site pages / official GT samples)
+    const catalogue = isGT ? [
+      { title: 'Listening Precision Drill', href: 'listening.html', skill: 'listening', why: 'Same format in GT & Academic · distractors & spelling' },
+      { title: 'Speaking Part 3 Reasoning', href: 'speaking.html', skill: 'speaking', why: 'Same format in GT & Academic · extended answers' },
+      { title: 'Speaking Lab: record & get 72h feedback', href: 'speaking.html#speaking-lab', skill: 'speaking', why: 'Record a timed answer for tutor lab feedback' },
+      { title: 'Official GT Reading Samples ↗', href: D.meta.officialLinks.testFormat, skill: 'reading', why: 'Everyday & workplace texts on IELTS.org', ext: true },
+      { title: 'Official GT Writing Letters ↗', href: D.meta.officialLinks.generalTraining, skill: 'writing', why: 'Formal, semi-formal & informal letters', ext: true },
+      { title: 'Vocabulary Builder', href: 'vocabulary.html', skill: 'vocabulary', why: 'Topic vocabulary for all four skills' }
     ] : [
-      { title: '1. Listening Precision Drill', sub: 'Build on high Listening accuracy · distractors & spelling', href: 'listening.html', ext: false },
-      { title: '2. Academic Reading TFNG & Headings', sub: 'Evidence checks under 20-min passage pacing', href: 'reading.html', ext: false },
-      { title: '3. Task 2 Argument & Policy Writing', sub: 'Claim → Reason → Concrete Example body paragraphs', href: 'writing.html', ext: false },
-      { title: '4. Speaking Part 3 Extended Reasoning', sub: 'Structured opinion, nuance & comparison', href: 'speaking.html', ext: false }
+      { title: 'Academic Reading Test 4 (40 questions)', href: 'reading-test-4.html', skill: 'reading', why: 'Full timed Academic Reading paper' },
+      { title: 'Academic Reading Test 5 (40 questions)', href: 'reading-test-5.html', skill: 'reading', why: 'Full timed Academic Reading paper' },
+      { title: 'Academic Reading: TFNG, Headings & Matching', href: 'reading.html', skill: 'reading', why: 'Evidence checks under passage pacing' },
+      { title: 'Listening Test 4 (40 questions)', href: 'listening-test-4.html', skill: 'listening', why: 'Full four-part Listening paper' },
+      { title: 'Listening Test 2 (40 questions)', href: 'listening-test-2.html', skill: 'listening', why: 'Full four-part Listening paper' },
+      { title: 'Listening Test 3 (40 questions)', href: 'listening-test-3.html', skill: 'listening', why: 'Full four-part Listening paper' },
+      { title: 'Listening Distractor Traps', href: 'listening-distractors.html', skill: 'listening', why: 'Spot corrections and distractors' },
+      { title: 'Writing Task 2: Argument & Structure', href: 'writing-task2-structure.html', skill: 'writing', why: 'Claim → Reason → Concrete Example paragraphs' },
+      { title: 'Writing Task 1: Data & Process', href: 'writing-task1-data.html', skill: 'writing', why: 'Overview sentence and key comparisons' },
+      { title: 'Speaking Part 3 Extended Reasoning', href: 'speaking.html', skill: 'speaking', why: 'Structured opinion, nuance & comparison' },
+      { title: 'Speaking Lab: record & get 72h feedback', href: 'speaking.html#speaking-lab', skill: 'speaking', why: 'Record a timed answer for tutor lab feedback' },
+      { title: 'Vocabulary Builder', href: 'vocabulary.html', skill: 'vocabulary', why: 'Academic topic vocabulary' }
     ];
+    for (const c of catalogue) pool.push({ ...c, source: 2 });
+
+    const seen = new Set();
+    const filtered = pool.filter(it => {
+      if (!it.href) return false;
+      if (isGT && /(^|\/)(diagnostic|reading-test-\d|reading|writing)\.html/.test(it.href) && !/^https:/.test(it.href)) return false;
+      if (isCoveredItem(it, covered, doneSet)) return false;
+      const key = normKey(it.href) + '|' + normKey(it.title);
+      const hrefKey = String(it.href).toLowerCase();
+      if (seen.has(hrefKey) || seen.has(key)) return false;
+      seen.add(hrefKey); seen.add(key);
+      return true;
+    });
+
+    filtered.sort((a, b) => (a.source - b.source) || (skillRank(a.skill) - skillRank(b.skill)));
+
+    // Prefer skill variety: one per skill first, then fill
+    const picked = [], usedSkills = new Set();
+    for (const it of filtered) {
+      if (picked.length >= 4) break;
+      if (it.skill && usedSkills.has(it.skill)) continue;
+      picked.push(it); if (it.skill) usedSkills.add(it.skill);
+    }
+    for (const it of filtered) {
+      if (picked.length >= 4) break;
+      if (!picked.includes(it)) picked.push(it);
+    }
+    return picked.map((it, i) => ({
+      title: (i + 1) + '. ' + it.title,
+      sub: it.why + (it.skill ? ' · ' + cap(it.skill) + ': ' + skillNote(it.skill) : ''),
+      href: it.href,
+      ext: !!it.ext
+    }));
+  }
+
+    const packItems = computeHistoryAwarePack(studentData, isGT);
+    const loadError = !!studentData.error;
+    const historyEmpty = !loadError && (studentData.attempts || []).length === 0 && Object.keys(studentData.scores || {}).length === 0;
 
     personalMountEl.hidden = false;
     personalMountEl.innerHTML = `
@@ -382,20 +527,27 @@
                  <p style="margin:6px 0 0;font-size:0.84rem;opacity:0.88">Keep your momentum going with today’s focused 4-step session below.</p>`
               : (latestScoreObj
                 ? `<p style="margin:8px 0 0;font-size:0.92rem">Latest saved score: <strong>${esc(latestScoreObj.title || scoreKeys[0])} — ${latestScoreObj.score}/${latestScoreObj.total}</strong>.</p>`
-                : '<p style="margin:8px 0 0;font-size:0.88rem;opacity:0.9">No checked scores synced yet — complete a timed section or open <a href="dashboard.html">My progress</a> to view your full history.</p>')}
+                : (loadError
+                  ? '<p class="pp-load-error" role="alert" style="margin:8px 0 0;font-size:0.88rem">We couldn’t load your saved scores right now, so your history is not shown. Please refresh in a moment — this does <strong>not</strong> mean you have no practice yet.</p>'
+                  : (!studentData.loaded
+                    ? '<p style="margin:8px 0 0;font-size:0.88rem;opacity:0.9">Loading your saved practice history…</p>'
+                    : '<p style="margin:8px 0 0;font-size:0.88rem;opacity:0.9">No checked scores synced yet — complete a timed section or open <a href="dashboard.html">My progress</a> to view your full history.</p>')))}
           </div>
         </div>
 
         ${renderTutorPlanBlock(studentData.tutorPlan, studentData.attempts, studentData.scores)}
 
         <h3 style="margin:16px 0 0;font-size:0.98rem">Today’s Tutor-Recommended Practice</h3>
+        <p class="small-note pp-pack-basis" style="margin:2px 0 0">${loadError
+          ? 'Some of your history could not be loaded, so these suggestions may not reflect everything you have done. Refresh to update.'
+          : (historyEmpty ? 'Based on your tutor plan and assignments — no completed practice recorded yet.' : 'Chosen from your recorded attempts, scores, assignments and tutor plan — items you already covered are skipped.')}</p>
         <div class="pp-pack">
-          ${packItems.map(it => `
+          ${packItems.length ? packItems.map(it => `
             <a class="pp-step-link" href="${esc(it.href)}" ${it.ext ? 'target="_blank" rel="noopener"' : ''}>
               <strong>${esc(it.title)}</strong>
               <span>${esc(it.sub)}</span>
             </a>
-          `).join('')}
+          `).join('') : '<p class="small-note">You have completed every suggested item — ask Mr Hisham for your next set.</p>'}
         </div>
         <p class="pp-tip"><strong>Study tip:</strong> Do each section in one sitting, and check your answers once at the end.</p>
       </section>
@@ -413,9 +565,13 @@
     if (typeof window.PTI_LOAD_STUDENT_PRACTICE === 'function') {
       window.PTI_LOAD_STUDENT_PRACTICE(profile).then((res) => {
         if (!activeUserProfile || activeUserProfile.uid !== targetUid) return;
-        studentData = { loaded: true, ...(res || { assignments: [], attempts: [], scores: {}, mistakes: [], tutorPlan: null }) };
+        studentData = { loaded: true, error: false, errorMessage: '', ...(res || { assignments: [], attempts: [], scores: {}, mistakes: [], tutorPlan: null }) };
         renderPersonalPractice();
-      }).catch(() => {});
+      }).catch(() => {
+        if (!activeUserProfile || activeUserProfile.uid !== targetUid) return;
+        studentData = { loaded: true, error: true, errorMessage: 'Could not load your practice data right now.', assignments: [], attempts: [], scores: {}, mistakes: [], tutorPlan: null };
+        renderPersonalPractice();
+      });
     }
   }
 
@@ -470,7 +626,9 @@
       expSceneIdx = 0;
       expCpResult = {};
       clearCoachState();
-      studentData = { loaded: false, assignments: [], attempts: [], scores: {} };
+      gradedReviewOpenSkill = null;
+      gradedReviewResult = null;
+      studentData = { loaded: false, assignments: [], attempts: [], scores: {}, mistakes: [], tutorPlan: null, error: false };
     }
 
     if (activeUserProfile) {
@@ -981,6 +1139,94 @@
     `;
   }
 
+  // ---- Graded spaced-review check (learner UI caller for E.recordGradedReview) ----
+  // Original verification items (one fresh question per skill), separate from the warm-up questions.
+  const GRADED_REVIEW_ITEMS = {
+    reading: {
+      context: 'Passage extract: “Although the pilot scheme was announced in 2018, the new cycle lanes were not opened to the public until the spring of 2020.”',
+      question: 'Statement: The cycle lanes opened to the public in 2018.',
+      choices: ['True', 'False', 'Not Given'],
+      correctIndex: 1,
+      why: 'The passage says the lanes opened in spring 2020; 2018 is only when the scheme was announced, so the statement contradicts the passage (False).'
+    },
+    listening: {
+      context: 'You hear: “The museum tour was supposed to start at ten fifteen, but because the guide is running late it will now begin at ten forty-five.”',
+      question: 'What time will the museum tour now begin?',
+      choices: ['10:15', '10:40', '10:45'],
+      correctIndex: 2,
+      why: 'The speaker corrects the original time (ten fifteen) to ten forty-five; 10:40 is a near-miss distractor.'
+    },
+    writing: {
+      context: 'Task 2 topic sentence: “Remote working can reduce daily commuting stress.”',
+      question: 'Which sentence best develops this topic sentence with a clear reason and example?',
+      choices: [
+        'Many people work remotely and commuting is a popular topic nowadays.',
+        'For example, employees who no longer spend two hours a day in traffic often report feeling calmer and more focused when they start work.',
+        'Offices in large cities usually have meeting rooms, kitchens and lifts.'
+      ],
+      correctIndex: 1,
+      why: 'Only the second sentence gives a concrete example that directly supports the claim about reduced commuting stress.'
+    },
+    speaking: {
+      context: 'Speaking Part 1 question: “Do you prefer studying in the morning or in the evening?”',
+      question: 'Which answer best extends the response with a reason and a personal detail?',
+      choices: [
+        'Morning.',
+        'I prefer the morning, because my mind feels clearest then — last term I revised vocabulary before breakfast and remembered it much better.',
+        'Studying is an indispensable facet of contemporary existence.'
+      ],
+      correctIndex: 1,
+      why: 'The second answer gives a direct preference, a reason and a specific personal example, which shows natural extended speech.'
+    }
+  };
+
+  let gradedReviewOpenSkill = null;
+  let gradedReviewResult = null; // { skill, kind: 'pass'|'fail'|'locked'|'early', text }
+
+  function gradedReviewStatus(skillId, nowMs) {
+    const sk = state.skills[skillId];
+    const cfg = E.MASTERY_CONFIG || { minDistinctQuestions: 3, minAccuracyPct: 85, minReviewGapDays: 1 };
+    const now = typeof nowMs === 'number' ? nowMs : Date.now();
+    if (!sk || !sk.attempts || !sk.firstAttemptAt) return { code: 'none' };
+    const ev = E.evaluateAdaptiveBand(sk, state.track);
+    if (ev.tier === 'mastered') return { code: 'mastered' };
+    const gapMs = (cfg.minReviewGapDays || 1) * 24 * 3600 * 1000;
+    const first = Date.parse(sk.firstAttemptAt);
+    const remaining = first + gapMs - now;
+    if (remaining > 0) return { code: 'early', hoursLeft: Math.max(1, Math.ceil(remaining / 3600000)) };
+    return { code: 'ready', tier: ev.tier };
+  }
+
+  function renderGradedReviewBlock(skillId) {
+    const st = gradedReviewStatus(skillId);
+    const item = GRADED_REVIEW_ITEMS[skillId];
+    if (!item || st.code === 'none') return '';
+    const sk = state.skills[skillId];
+    const ev = E.evaluateAdaptiveBand(sk, state.track);
+    const res = gradedReviewResult && gradedReviewResult.skill === skillId ? gradedReviewResult : null;
+    let body = '';
+    if (st.code === 'mastered') {
+      body = '<span class="graded-review-status mastered" data-skill="' + esc(skillId) + '" style="font-size:0.82rem;font-weight:700;color:var(--green)">✓ Mastered — spaced review passed</span>';
+    } else if (st.code === 'early') {
+      body = '<button type="button" class="pill-btn graded-review-btn" disabled aria-disabled="true" data-skill="' + esc(skillId) + '">Take graded review check</button>' +
+        '<div class="graded-review-lock" style="font-size:0.78rem;color:var(--muted)">Available in ' + st.hoursLeft + 'h — spaced review opens 24h after your first attempt.</div>';
+    } else {
+      body = '<button type="button" class="pill-btn graded-review-btn" data-act="graded-open" data-skill="' + esc(skillId) + '">Take graded review check</button>';
+    }
+    let panel = '';
+    if (gradedReviewOpenSkill === skillId && st.code === 'ready') {
+      panel = '<div class="graded-review-panel" data-skill="' + esc(skillId) + '" style="margin-top:8px;padding:10px;border:1px solid var(--line,#ddd);border-radius:10px">' +
+        '<div style="font-size:0.85rem;margin-bottom:4px"><em>' + esc(item.context) + '</em></div>' +
+        '<strong style="font-size:0.9rem">' + esc(item.question) + '</strong>' +
+        '<div style="display:grid;gap:6px;margin-top:8px">' +
+        item.choices.map((c, i) => '<button type="button" class="pill-btn graded-review-choice" data-act="graded-answer" data-skill="' + esc(skillId) + '" data-idx="' + i + '" style="text-align:left">' + esc(c) + '</button>').join('') +
+        '</div></div>';
+    }
+    const resHtml = res ? '<div class="graded-review-result ' + esc(res.kind) + '" role="status" style="font-size:0.82rem;margin-top:6px">' + esc(res.text) + '</div>' : '';
+    return '<div class="graded-review" data-skill="' + esc(skillId) + '" style="display:grid;gap:4px;justify-items:start">' +
+      '<div style="font-size:0.78rem;color:var(--muted)">Status: ' + esc(ev.label) + '</div>' + body + panel + resHtml + '</div>';
+  }
+
   function renderStep9Dashboard() {
     const isGT = state.track === 'general';
     const p = state.personalization || {};
@@ -1109,7 +1355,10 @@
                       <strong style="font-size:0.9rem">${esc(cap(r.skill))} · ${esc(r.topic)}</strong>
                       <div style="font-size:0.82rem;color:var(--muted)">Next review in ${r.intervalDays} day${r.intervalDays === 1 ? '' : 's'}</div>
                     </div>
-                    <button type="button" class="pill-btn" data-act="advance-rev" data-id="${esc(r.id)}">Mark reminder seen</button>
+                    <div style="display:grid;gap:6px;justify-items:end">
+                      <button type="button" class="pill-btn" data-act="advance-rev" data-id="${esc(r.id)}">Mark reminder seen</button>
+                      ${renderGradedReviewBlock(r.skill)}
+                    </div>
                   </div>
                 `).join('') + '</div>'}
           </div>
@@ -1421,8 +1670,45 @@
         break;
       case 'advance-rev':
         E.advanceRevision(state, btn.dataset.id);
+        gradedReviewResult = null;
         render();
         break;
+      case 'graded-open': {
+        const sk = btn.dataset.skill;
+        const st = gradedReviewStatus(sk);
+        gradedReviewResult = null;
+        if (st.code === 'ready') gradedReviewOpenSkill = sk;
+        else if (st.code === 'early') gradedReviewResult = { skill: sk, kind: 'early', text: 'Available in ' + st.hoursLeft + 'h.' };
+        render();
+        break;
+      }
+      case 'graded-answer': {
+        const sk = btn.dataset.skill;
+        const item = GRADED_REVIEW_ITEMS[sk];
+        if (!item) break;
+        const st = gradedReviewStatus(sk);
+        if (st.code !== 'ready') {
+          gradedReviewOpenSkill = null;
+          gradedReviewResult = { skill: sk, kind: 'early', text: st.code === 'early' ? 'Available in ' + st.hoursLeft + 'h — the graded review cannot be taken yet.' : 'This graded review is not available.' };
+          render();
+          break;
+        }
+        const isCorrect = Number(btn.dataset.idx) === item.correctIndex;
+        const out = E.recordGradedReview(state, sk, isCorrect, Date.now());
+        const tier = E.evaluateAdaptiveBand(state.skills[sk], state.track);
+        gradedReviewOpenSkill = null;
+        if (!isCorrect) {
+          gradedReviewResult = { skill: sk, kind: 'fail', text: 'Not quite — ' + item.why + ' Status stays “' + tier.label + '”. Try the graded review again.' };
+        } else if (out && out.accepted && tier.tier === 'mastered') {
+          gradedReviewResult = { skill: sk, kind: 'pass', text: '✓ Correct — ' + item.why + ' Mastered! Spaced review passed.' };
+        } else if (out && out.accepted) {
+          gradedReviewResult = { skill: sk, kind: 'pass', text: '✓ Correct — spaced review passed. Status: ' + tier.label + ' (Mastered needs 3+ distinct questions at 85%+ raw accuracy).' };
+        } else {
+          gradedReviewResult = { skill: sk, kind: 'locked', text: 'Graded review not accepted' + (out && out.reason === 'too-soon' ? ' — available 24h after your first attempt.' : '.') };
+        }
+        render();
+        break;
+      }
     }
   });
 

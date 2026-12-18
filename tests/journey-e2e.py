@@ -39,7 +39,7 @@ def main():
             raise AssertionError(f"Failed: {name} ({detail})")
 
     chrome = find_chrome()
-    launch_kw = {"headless": True}
+    launch_kw = {"headless": True, "args": ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]}
     if chrome:
         launch_kw["executable_path"] = chrome
 
@@ -166,7 +166,7 @@ def main():
         page.wait_for_selector("#personal-practice-section")
         pp_txt = page.inner_text("#personal-practice-section")
         check("personal-practice-signed-in",
-              "Welcome back, Sample" in pp_txt and "my personal practice" in pp_txt.lower() and "listening.html" in page.inner_html("#personal-practice-section"))
+              "Welcome back, Sample" in pp_txt and "my personal practice" in pp_txt.lower() and "listening" in page.inner_html("#personal-practice-section"))
 
         # Learner A sends Coach message AND leaves an unsent draft in #coach-input
         page.click("#open-coach-btn")
@@ -227,6 +227,136 @@ def main():
         page.goto(f"{BASE}/journey.html?view=dashboard&preview=tiers", wait_until="domcontentloaded")
         check("option-a-tiers-preview-removed", page.locator("#tiers-preview").count() == 0)
         check("desktop-zero-pageerrors", len(d_errs) == 0, str(d_errs))
+        ctx.close()
+
+
+        # 4. Peer-review hardening: graded spaced-review UI (real caller of recordGradedReview)
+        def seed_review_state(pg, hours_ago, attempts=3, correct=3):
+            pg.goto(f"{BASE}/journey.html?view=dashboard", wait_until="domcontentloaded")
+            pg.evaluate("""([hoursAgo, attempts, correct]) => {
+                localStorage.clear();
+                const t = new Date(Date.now() - hoursAgo * 3600 * 1000).toISOString();
+                const st = { version: 2, step: 9, track: 'academic', selectedSkill: 'reading',
+                  skills: { reading: { attempts, correct, wrong: attempts - correct, solved: true,
+                    distinctQuestions: Array.from({length: attempts}, (_, i) => 'seed-r' + i), firstAttemptAt: t,
+                    passedSpacedReview: false, lastReviewPassedAt: null, repeatedDifficulty: false, masteryLevel: 'review-pending' } },
+                  mistakes: [], completedNodes: [],
+                  revisionQueue: [{ id: 'rev-seed-1', skill: 'reading', topic: 'Reading core strategy', stageIndex: 0, intervalDays: 1, nextReviewAt: t }] };
+                localStorage.setItem('pti_journey_v1:guest', JSON.stringify(st));
+            }""", [hours_ago, attempts, correct])
+            pg.reload(wait_until="domcontentloaded")
+            pg.wait_for_selector("text=Spaced Revision Schedule")
+
+        def reading_skill(pg):
+            return pg.evaluate("JSON.parse(localStorage.getItem('pti_journey_v1:guest')).skills.reading")
+
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = ctx.new_page()
+        g_errs = []
+        page.on("pageerror", lambda e: g_errs.append(str(e)))
+        page.route("https://www.gstatic.com/firebasejs/**", lambda route: route.abort())
+
+        # (a) early (<24h): locked "Available in Xh", cannot promote
+        seed_review_state(page, 2)
+        early_btn = page.locator("button.graded-review-btn[data-skill='reading']")
+        lock_txt = page.locator(".graded-review-lock").inner_text() if page.locator(".graded-review-lock").count() else ""
+        check("graded-review-early-locked-under-24h",
+              early_btn.count() == 1 and early_btn.is_disabled() and "Available in" in lock_txt
+              and page.locator(".graded-review-panel").count() == 0 and not reading_skill(page).get("passedSpacedReview"),
+              f"lock='{lock_txt}'")
+
+        # (b) "Mark reminder seen" cannot promote to mastered (even after >=24h)
+        seed_review_state(page, 26)
+        page.click("button[data-act='advance-rev']")
+        rs = reading_skill(page)
+        check("graded-review-reminder-seen-never-masters",
+              not rs.get("passedSpacedReview") and rs.get("masteryLevel") != "mastered",
+              f"masteryLevel={rs.get('masteryLevel')}")
+
+        # (c) failing the UI graded follow-up keeps review-pending
+        seed_review_state(page, 26)
+        ready_btn = page.locator("button.graded-review-btn[data-skill='reading']")
+        check("graded-review-ready-after-24h", ready_btn.count() == 1 and ready_btn.is_enabled() and "Take graded review check" in ready_btn.inner_text())
+        ready_btn.click()
+        page.wait_for_selector(".graded-review-panel")
+        page.click(".graded-review-choice[data-idx='0']")  # 'True' is wrong (correct is 'False')
+        rs = reading_skill(page)
+        fail_txt = page.locator(".graded-review-result").inner_text()
+        check("graded-review-ui-fail-keeps-review-pending",
+              not rs.get("passedSpacedReview") and rs.get("masteryLevel") == "review-pending" and "Not quite" in fail_txt,
+              f"masteryLevel={rs.get('masteryLevel')}")
+
+        # (d) passing after >=24h with >=3 distinct and raw >=85% promotes to Mastered
+        page.click("button.graded-review-btn[data-skill='reading']")
+        page.wait_for_selector(".graded-review-panel")
+        page.click(".graded-review-choice[data-idx='1']")
+        rs = reading_skill(page)
+        pass_txt = page.locator(".graded-review-result").inner_text()
+        block_txt = page.locator(".graded-review[data-skill='reading']").inner_text()
+        check("graded-review-ui-pass-promotes-mastered",
+              rs.get("passedSpacedReview") is True and rs.get("masteryLevel") == "mastered" and "Mastered" in block_txt,
+              f"masteryLevel={rs.get('masteryLevel')} result='{pass_txt[:80]}'")
+        page.screenshot(path=os.path.join(args.shots_dir, "graded-review-mastered-1280.png"), full_page=True)
+
+        # (e) Mastered persists across reload
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("text=Spaced Revision Schedule")
+        rs = reading_skill(page)
+        check("graded-review-mastered-persists-reload",
+              rs.get("masteryLevel") == "mastered" and "Mastered" in page.locator(".graded-review[data-skill='reading']").inner_text())
+
+        # Raw 11/13 gate through the UI: passing graded review must NOT master
+        seed_review_state(page, 26, attempts=13, correct=11)
+        page.click("button.graded-review-btn[data-skill='reading']")
+        page.wait_for_selector(".graded-review-panel")
+        page.click(".graded-review-choice[data-idx='1']")
+        rs = reading_skill(page)
+        check("graded-review-ui-raw-11-of-13-not-mastered", rs.get("masteryLevel") != "mastered", f"masteryLevel={rs.get('masteryLevel')}")
+        check("graded-review-zero-pageerrors", len(g_errs) == 0, str(g_errs))
+        ctx.close()
+
+        # 5. Speaking Lab consent gate (synthetic, no network writes)
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}, permissions=["microphone"])
+        page = ctx.new_page()
+        s_errs = []
+        page.on("pageerror", lambda e: s_errs.append(str(e)))
+        page.goto(f"{BASE}/speaking.html", wait_until="domcontentloaded")
+        page.wait_for_selector("#speaking-lab", timeout=15000)
+        cb = page.locator("#speaking-lab-consent")
+        sb = page.locator("#speaking-lab-submit")
+        consent_label = page.locator("label.speaking-consent").inner_text() if cb.count() else ""
+        lab_txt = page.inner_text("#speaking-lab")
+        check("speaking-lab-consent-checkbox-rendered",
+              cb.count() == 1 and not cb.is_checked() and "I consent to Mr Hisham reviewing my audio recording" in consent_label
+              and "removed anytime via Privacy or Admin" in consent_label and "deleted at any time" in lab_txt,
+              consent_label[:90])
+        check("speaking-lab-submit-blocked-before-recording", sb.is_disabled())
+        recorded = False
+        try:
+            page.click("#speaking-lab button:has-text('Record (max 2 min)')")
+            page.wait_for_timeout(1500)
+            page.click("#speaking-lab button:has-text('Stop recording')")
+            page.locator("#speaking-lab a", has_text="Download local copy").wait_for(state="visible", timeout=8000)
+            recorded = True
+        except Exception as ex:
+            recorded = False
+        if recorded:
+            blocked_unchecked = sb.is_disabled()
+            cb.check()
+            enabled_checked = sb.is_enabled()
+            cb.uncheck()
+            blocked_again = sb.is_disabled()
+            check("speaking-lab-submit-blocked-until-consent-checked",
+                  blocked_unchecked and enabled_checked and blocked_again,
+                  f"recorded=True unchecked={blocked_unchecked} checked={enabled_checked} reunchecked={blocked_again}")
+        else:
+            # No fake mic available: submit must remain disabled while consent is unchecked, and stay disabled without a recording
+            before = sb.is_disabled()
+            cb.check()
+            after = sb.is_disabled()
+            check("speaking-lab-submit-blocked-until-consent-checked", before and after and "consent" in lab_txt.lower(), "recorded=False (no fake mic)")
+        page.screenshot(path=os.path.join(args.shots_dir, "speaking-lab-consent-1280.png"), full_page=False)
+        check("speaking-lab-zero-pageerrors", len(s_errs) == 0, str(s_errs))
         ctx.close()
 
         browser.close()
