@@ -1,4 +1,10 @@
-/* Pace to IELTS — Phase 1 Interactive Student Journey Controller (P01–P13) */
+/* Pace to IELTS — Phase 1 Interactive Student Journey Controller (P01–P13)
+ * Amendments:
+ *  1. Account-isolated storage via auth.js 'iyp-auth' event + setActiveUser(uid|null)
+ *  2. Honest mastery labels ("Warm-up complete" vs multi-question + spaced-review "Mastered")
+ *  3. Strict General Training vs Academic track fidelity across every screen
+ *  4. Zero "SAR 0" in student copy; 3-tier preview strictly gated behind ?preview=tiers
+ */
 (function () {
   'use strict';
 
@@ -45,11 +51,26 @@
 
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 
-  // Runtime UI state
-  let state = E.load();
+  function isPrivateTiersPreview() {
+    try {
+      return new URLSearchParams(window.location.search).get('preview') === 'tiers';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function storageNoticeText() {
+    const uid = E.getActiveUser();
+    return uid
+      ? 'Signed in · Progress is isolated to your account and saved on this device only.'
+      : 'Guest mode · Saved on this device only.';
+  }
+
+  // Initialise active user from auth.js if already resolved
+  const initialUid = (window.IYP_USER && window.IYP_USER.uid) ? window.IYP_USER.uid : null;
+  let state = E.setActiveUser(initialUid);
   let persIndex = 0;
   let exerciseSolved = false;
-  let exerciseWrongOnce = false;
   let selectedRoadmapId = 'discover';
   let activeAudio = null;
 
@@ -73,6 +94,26 @@
       try { window.speechSynthesis.cancel(); } catch (_) {}
     }
   }
+
+  function switchAccount(uidOrNull) {
+    stopMedia();
+    const nextUid = uidOrNull ? String(uidOrNull) : null;
+    if (nextUid === E.getActiveUser()) return;
+    state = E.setActiveUser(nextUid);
+    // Reset transient UI state so zero data leaks between accounts or after sign-out
+    persIndex = 0;
+    exerciseSolved = false;
+    selectedRoadmapId = 'discover';
+    expSceneIdx = 0;
+    expCpResult = {};
+    render(false);
+  }
+
+  // Wire cleanly to auth.js without touching auth.js
+  document.addEventListener('iyp-auth', (ev) => {
+    const detail = ev && ev.detail;
+    switchAccount(detail && detail.uid ? detail.uid : null);
+  });
 
   function renderStepDots() {
     const isStep = state.step > 0 && state.step <= 8;
@@ -113,9 +154,7 @@
   // RENDERERS (P01 – P13)
   // =========================================================================
 
-  // P01: Animated Hero Landing
   function renderHero() {
-    const canContinue = E.hasProgress(state) && state.step !== 0;
     const saved = E.hasProgress(state);
     return `
       <section class="hero-card" aria-label="Welcome to Pace to IELTS guided start">
@@ -152,29 +191,28 @@
         <div class="hero-copy">
           <span class="eyebrow">FREE GUIDED START</span>
           <h1 tabindex="-1">Your first step<br><em>towards IELTS.</em></h1>
-          <p class="lead">Meet the exam, choose your Academic or General track, try your first guided question with instant trap-spotting hints, and unlock a personal study roadmap.</p>
+          <p class="lead">Meet the exam, choose your Academic or General Training track, try your first guided question with instant trap-spotting hints, and unlock a personal study roadmap.</p>
 
           <div class="btn-row">
             <button type="button" class="btn-primary" data-act="start">Start my journey →</button>
-            ${saved ? '<button type="button" class="btn-secondary" data-act="dashboard">Continue my journey</button>' : ''}
+            <a class="btn-secondary" href="diagnostic.html">Take the free diagnostic</a>
           </div>
 
           <div class="btn-row" style="margin-top:10px">
-            <a class="btn-secondary" href="diagnostic.html">Take the free diagnostic</a>
+            ${saved ? '<button type="button" class="btn-secondary" data-act="dashboard">Continue my journey</button>' : ''}
             <a class="btn-ghost" href="reading.html">Explore practice tests →</a>
           </div>
 
           <div class="hero-trust">
             <span>✓ No account needed</span>
             <span>✓ Go at your own pace</span>
-            <span>✓ 100% free &amp; original</span>
+            <span>✓ Saved on this device only</span>
           </div>
         </div>
       </section>
     `;
   }
 
-  // P02: Discover IELTS + Interactive Explainer Player
   function renderExplainerInner() {
     const scenes = D.discover.explainerScenes;
     const sc = scenes[expSceneIdx] || scenes[0];
@@ -188,7 +226,7 @@
       </div>
       <div class="explainer-stage">
         <h3>${esc(sc.title)}</h3>
-        ${expCaptions ? '<div class="explainer-caption">' + esc(sc.caption) + '</div>' : '<div style="font-size:0.85rem;opacity:0.75">(Captions hidden — toggle Captions below to show)</div>'}
+        ${expCaptions ? '<div class="explainer-caption">' + esc(sc.caption) + '</div>' : '<div style="font-size:0.85rem;opacity:0.75">(Captions hidden — toggle CC below to show)</div>'}
         ${cp ? `
           <div class="exp-checkpoint">
             <p>${esc(cp.question)}</p>
@@ -259,7 +297,6 @@
     `;
   }
 
-  // P03: Examination Selector (7 options + UKVI verification note)
   function renderStep2Selector() {
     const chosen = D.examReasons.find(r => r.id === state.examReasonId) || null;
     const isAcademic = !chosen || chosen.track === 'academic';
@@ -268,7 +305,7 @@
       <section class="surface-card">
         <span class="eyebrow">Step 2 · Examination Selector</span>
         <h1 tabindex="-1">Why are you taking IELTS?</h1>
-        <p class="lead">Select your main goal below. We will recommend either <strong>IELTS Academic</strong> or <strong>IELTS General Training</strong>.</p>
+        <p class="lead">Select your main goal below. We will recommend either <strong>IELTS Academic</strong> or <strong>IELTS General Training</strong> and tailor your roadmap accordingly.</p>
 
         <div class="choice-list two-col">
           ${D.examReasons.map(r => `
@@ -283,7 +320,9 @@
           <div class="callout-box ${isAcademic ? 'success' : ''}">
             <strong>Recommended track: ${isAcademic ? 'IELTS Academic' : 'IELTS General Training'}</strong>
             <p style="margin:6px 0 0">${esc(chosen.summary)}</p>
-            ${!isAcademic ? '<p class="small-note"><strong>Note on Pace to IELTS:</strong> Our full practice library specialises in <strong>IELTS Academic</strong>. Listening and Speaking are identical in both versions, so you can still use our Listening and Speaking lessons and this guided start!</p>' : '<p class="small-note">Great match — Pace to IELTS is built specifically for IELTS Academic learners.</p>'}
+            ${!isAcademic
+              ? '<p class="small-note"><strong>How Pace to IELTS supports General Training:</strong> Listening and Speaking are identical in both versions, so you can practise them freely here. For General Training Reading and Task 1 letters, your roadmap will link you directly to official IELTS General Training resources instead of Academic-only tests. <a href="' + D.meta.officialLinks.generalTraining + '" target="_blank" rel="noopener">Official GT guide ↗</a></p>'
+              : '<p class="small-note">Great match — Pace to IELTS provides original IELTS Academic tests, diagnostics, and guided drills.</p>'}
           </div>
         ` : ''}
 
@@ -299,11 +338,11 @@
     `;
   }
 
-  // P04a: Understand the Exam (4 interactive expandable cards)
   function renderStep3Understand() {
+    const isGT = state.track === 'general';
     return `
       <section class="surface-card">
-        <span class="eyebrow">Step 3 · Understand the Exam</span>
+        <span class="eyebrow">Step 3 · Understand the Exam · ${isGT ? 'General Training Track' : 'Academic Track'}</span>
         <h1 tabindex="-1">Inside the 4 IELTS sections</h1>
         <p class="lead">Open any skill card to inspect official timings, question types, assessment criteria, common traps, and a worked strategy.</p>
 
@@ -335,7 +374,6 @@
     `;
   }
 
-  // P04b: One-question-at-a-time Personalization Flow
   function renderStep4Personalize() {
     const qs = D.personalizationQuestions;
     const q = qs[persIndex] || qs[0];
@@ -385,12 +423,12 @@
     `;
   }
 
-  // P05: Choose First Skill
   function renderStep5ChooseSkill() {
     const rec = (state.personalization && state.personalization.hardestSkill) || 'reading';
+    const isGT = state.track === 'general';
     return `
       <section class="surface-card">
-        <span class="eyebrow">Step 5 · Choose Your First Skill</span>
+        <span class="eyebrow">Step 5 · Choose Your First Skill · ${isGT ? 'General Training' : 'Academic'}</span>
         <h1 tabindex="-1">What feels hardest right now?</h1>
         <p class="lead">Pick one skill to try a 2-minute guided warm-up with a worked example and instant hint feedback. You can try all four anytime.</p>
 
@@ -402,7 +440,7 @@
               <button type="button" class="skill-tile ${sk.color} ${isRec ? 'recommended' : ''}" data-act="pick-skill" data-skill="${sk.id}">
                 <div style="display:flex;align-items:center;justify-content:space-between;width:100%">
                   ${iconSvg(sk.id)}
-                  ${done ? '<span class="skill-badge">✓ Completed</span>' : (isRec ? '<span class="skill-badge">Recommended for you</span>' : '')}
+                  ${done ? '<span class="skill-badge">✓ Warm-up done</span>' : (isRec ? '<span class="skill-badge">Recommended for you</span>' : '')}
                 </div>
                 <strong style="font-size:1.15rem">${esc(sk.name)}</strong>
                 <span style="font-size:0.9rem;color:var(--ink)">“${esc(sk.challengeLabel)}”</span>
@@ -415,7 +453,6 @@
     `;
   }
 
-  // P06: Worked Example Coach Screen
   function renderStep6Coach() {
     const ex = D.exercises[state.selectedSkill] || D.exercises.reading;
     return `
@@ -439,11 +476,9 @@
     `;
   }
 
-  // P07–P08: Interactive Practice Exercise (All 4 skills)
   function renderStep7Practice() {
     const ex = D.exercises[state.selectedSkill] || D.exercises.reading;
     exerciseSolved = false;
-    exerciseWrongOnce = false;
 
     let stimulusHtml = '';
     if (ex.skillId === 'reading') {
@@ -527,23 +562,27 @@
     `;
   }
 
-  // P09: Completion & Dark Purple Plan Checklist Card + Confetti
   function renderStep8Complete() {
+    const isGT = state.track === 'general';
     const sk = D.skills.find(s => s.id === state.selectedSkill) || D.skills[1];
     const ex = D.exercises[sk.id] || D.exercises.reading;
-    const evalRes = E.evaluateAdaptiveBand(state.skills[sk.id]);
+    const evalRes = E.evaluateAdaptiveBand(state.skills[sk.id], state.track);
+    const planSteps = (isGT && sk.planStepsGeneral) ? sk.planStepsGeneral : sk.planSteps;
+    const nextHref = isGT ? ex.nextHrefGeneral : ex.nextHref;
+    const nextLabel = isGT ? ex.nextActionLabelGeneral : ex.nextActionLabel;
+    const nextExt = isGT && ex.nextExternalGeneral;
 
     return `
       <section class="surface-card">
-        <span class="eyebrow">Step 8 · First Milestone Unlocked!</span>
+        <span class="eyebrow">Step 8 · Warm-Up Complete · ${isGT ? 'General Training Track' : 'Academic Track'}</span>
         <h1 tabindex="-1">Nice work — you spotted the IELTS trap.</h1>
-        <p class="lead">You completed your guided <strong>${esc(sk.name)}</strong> warm-up. Your progress, mistake notebook, and spaced revision schedule are now saved.</p>
+        <p class="lead">You completed your guided <strong>${esc(sk.name)}</strong> warm-up. ${esc(storageNoticeText())}</p>
 
         <div class="plan-dark-card" aria-label="Personal skill study plan">
-          <div class="plan-dark-eyebrow">MY ${esc(sk.name.toUpperCase())} PLAN</div>
+          <div class="plan-dark-eyebrow">MY ${esc(sk.name.toUpperCase())} PLAN (${isGT ? 'GENERAL TRAINING' : 'ACADEMIC'})</div>
           <h2 style="color:#fff;margin:0">Your 4-step ${esc(sk.name)} checklist</h2>
           <ul class="plan-checklist">
-            ${sk.planSteps.map((st, idx) => `
+            ${planSteps.map((st, idx) => `
               <li class="${idx === 0 ? 'done' : ''}">
                 <span class="plan-check">${idx === 0 ? '✓' : (idx + 1)}</span>
                 <span>${esc(st)}</span>
@@ -552,27 +591,28 @@
           </ul>
         </div>
 
-        <div class="callout-box">
-          <strong>Adaptive Engine Recommendation · ${esc(evalRes.label)}</strong>
+        <div class="callout-box" id="adaptive-rec-box">
+          <strong>Adaptive Engine · ${esc(evalRes.label)}</strong>
           <p style="margin:6px 0 0;font-size:0.93rem">${esc(evalRes.recommendation)}</p>
         </div>
 
         <div class="btn-row">
           <button type="button" class="btn-primary purple" data-act="dashboard">Open my dashboard &amp; roadmap →</button>
-          <a class="btn-secondary" href="${esc(ex.nextHref)}">${esc(ex.nextActionLabel)}</a>
+          <a class="btn-secondary" href="${esc(nextHref)}" ${nextExt ? 'target="_blank" rel="noopener"' : ''}>${esc(nextLabel)}</a>
           <button type="button" class="btn-ghost" data-act="choose-skill">Try another skill</button>
         </div>
       </section>
     `;
   }
 
-  // P12 + P13: Personalized Student Dashboard, Visual Roadmap & 3-Tier Preview
   function renderStep9Dashboard() {
+    const isGT = state.track === 'general';
     const p = state.personalization || {};
     const indicator = E.getProvisionalIndicator(state);
     const countdown = E.getExamCountdown(state);
     const mission = E.getTodaysMission(state);
-    const activeNode = D.roadmapNodes.find(n => n.id === selectedRoadmapId) || D.roadmapNodes[0];
+    const nodes = isGT ? D.roadmapNodesGeneral : D.roadmapNodes;
+    const activeNode = nodes.find(n => n.id === selectedRoadmapId) || nodes[0];
 
     const solvedCount = Object.values(state.skills).filter(s => s.solved).length;
     const weeklyPct = Math.min(100, Math.round(((solvedCount + (p.completed ? 1 : 0)) / 5) * 100));
@@ -581,22 +621,31 @@
       if (state.completedNodes.includes(node.id)) return 'completed';
       if (node.id === 'discover' && state.step > 1) return 'completed';
       if (node.id === 'first-guided' && solvedCount > 0) return 'completed';
-      if (node.id === 'diagnostic' && solvedCount > 0) return 'current';
+      if ((node.id === 'diagnostic' || node.id === 'gt-shared-skills') && solvedCount > 0) return 'current';
       if (node.id === 'first-guided' && solvedCount === 0) return 'current';
       return 'upcoming';
     }
 
+    const showPrivateTiers = isPrivateTiersPreview();
+
     return `
       <section class="surface-card">
-        <span class="eyebrow">My IELTS Dashboard · ${state.track === 'general' ? 'General Training Track' : 'Academic Track'}</span>
-        <h1 tabindex="-1">Your personal IELTS roadmap</h1>
-        <p class="lead">Everything is saved in your browser — pick up where you left off, clear mistakes, or launch a full timed practice test.</p>
+        <span class="eyebrow">My IELTS Dashboard · ${isGT ? 'General Training Track' : 'Academic Track'}</span>
+        <h1 tabindex="-1">Your personal ${isGT ? 'General Training' : 'Academic'} roadmap</h1>
+        <p class="lead">${esc(storageNoticeText())} Pick up where you left off, clear mistakes, or launch your next step.</p>
+
+        ${isGT ? `
+          <div class="callout-box" style="margin-bottom:16px">
+            <strong>General Training Track Active</strong>
+            <p style="margin:6px 0 0;font-size:0.9rem">Your roadmap highlights Listening and Speaking practice (identical across both IELTS versions) and links directly to official IELTS.org General Training Reading &amp; Writing materials rather than Academic-only tests.</p>
+          </div>
+        ` : ''}
 
         <div class="dash-metrics">
           <div class="metric-card">
             <div class="metric-label">Target Band</div>
             <div class="metric-val">Band ${esc(p.targetBand || '7.0')}</div>
-            <div class="metric-sub">Goal: ${esc(cap(p.motivation || 'university'))}</div>
+            <div class="metric-sub">Track: ${isGT ? 'General Training' : 'Academic'}</div>
           </div>
           <div class="metric-card">
             <div class="metric-label">Practice Indicator</div>
@@ -611,7 +660,7 @@
           <div class="metric-card">
             <div class="metric-label">Weekly Progress</div>
             <div class="metric-val">${weeklyPct}%</div>
-            <div class="metric-sub">${solvedCount}/4 guided skill warm-ups solved</div>
+            <div class="metric-sub">${solvedCount}/4 guided skill warm-ups complete</div>
           </div>
         </div>
 
@@ -633,9 +682,9 @@
         <h2 style="margin-top:24px">Interactive Learning Roadmap</h2>
         <p class="small-note" style="margin-top:0">Select any milestone to inspect details and jump straight in.</p>
         <div class="roadmap-track">
-          ${D.roadmapNodes.map(node => {
+          ${nodes.map(node => {
             const st = nodeStatus(node);
-            const isSel = node.id === selectedRoadmapId;
+            const isSel = node.id === activeNode.id;
             return `
               <button type="button" class="roadmap-node ${st} ${isSel ? 'selected' : ''}" data-act="roadmap-select" data-id="${node.id}">
                 <span class="node-status">${st === 'completed' ? '✓ Completed' : (st === 'current' ? '● Next Up' : 'Step ' + node.step)}</span>
@@ -651,7 +700,9 @@
           <p style="margin:0 0 12px;color:var(--muted);font-size:0.93rem">${esc(activeNode.desc)}</p>
           ${activeNode.actionType === 'link'
             ? '<a class="btn-primary" href="' + esc(activeNode.href) + '">' + esc(activeNode.actionLabel) + '</a>'
-            : '<button type="button" class="btn-primary" data-act="goto-step" data-step="' + activeNode.targetStep + '">' + esc(activeNode.actionLabel) + '</button>'}
+            : (activeNode.actionType === 'external'
+              ? '<a class="btn-primary" href="' + esc(activeNode.href) + '" target="_blank" rel="noopener">' + esc(activeNode.actionLabel) + '</a>'
+              : '<button type="button" class="btn-primary" data-act="goto-step" data-step="' + activeNode.targetStep + '">' + esc(activeNode.actionLabel) + '</button>')}
         </div>
 
         <div class="grid-2" style="margin-top:24px">
@@ -674,7 +725,7 @@
 
           <div class="surface-card" style="padding:18px">
             <h2 style="font-size:1.15rem">Spaced Revision Schedule</h2>
-            <p class="small-note" style="margin-top:0">Intervals: 1, 3, 7, 14, and 30 days.</p>
+            <p class="small-note" style="margin-top:0">Intervals: 1, 3, 7, 14, and 30 days. Mastered status requires 3+ distinct questions at 85%+ plus a follow-up review.</p>
             ${state.revisionQueue.length === 0
               ? '<p class="small-note">Complete your first guided question to populate your spaced revision queue.</p>'
               : '<div style="display:grid;gap:10px;margin-top:10px">' + state.revisionQueue.slice(0, 5).map(r => `
@@ -689,23 +740,26 @@
           </div>
         </div>
 
-        <details style="margin-top:26px" class="surface-card" id="tiers-preview">
-          <summary style="cursor:pointer;font-weight:800;font-size:1.05rem">Future Plan Tiers (Preview Only · SAR 0 · No Payments Enabled)</summary>
-          <p class="small-note">All current Pace to IELTS practice tests, diagnostics, and guided lessons are 100% free. The tiers below are an early concept preview only — no checkout or billing exists.</p>
-          <div class="grid-3" style="margin-top:14px">
-            ${D.tiersPreview.map(t => `
-              <div class="tier-card ${t.highlight ? 'highlight' : ''}">
-                <span class="tier-badge">${esc(t.badge)}</span>
-                <h3>${esc(t.name)}</h3>
-                <p style="margin:0;font-size:0.86rem;color:var(--muted)">${esc(t.note)}</p>
-                <ul>${t.features.map(f => '<li>' + esc(f) + '</li>').join('')}</ul>
-              </div>
-            `).join('')}
-          </div>
-        </details>
+        ${showPrivateTiers ? `
+          <details style="margin-top:26px" class="surface-card" id="tiers-preview" open>
+            <summary style="cursor:pointer;font-weight:800;font-size:1.05rem">Private Concept Preview · Future Plan Tiers (Hidden from students by default)</summary>
+            <p class="small-note">All current Pace to IELTS practice tests, diagnostics, and guided lessons remain free. This block is only visible via <code>?preview=tiers</code> for owner review.</p>
+            <div class="grid-3" style="margin-top:14px">
+              ${D.tiersPreview.map(t => `
+                <div class="tier-card ${t.highlight ? 'highlight' : ''}">
+                  <span class="tier-badge">${esc(t.badge)}</span>
+                  <h3>${esc(t.name)}</h3>
+                  <p style="margin:0;font-size:0.86rem;color:var(--muted)">${esc(t.note)}</p>
+                  <ul>${t.features.map(f => '<li>' + esc(f) + '</li>').join('')}</ul>
+                </div>
+              `).join('')}
+            </div>
+          </details>
+        ` : ''}
 
         <div class="btn-row">
           <button type="button" class="btn-secondary" data-act="choose-skill">Practise another skill</button>
+          <button type="button" class="btn-ghost" data-act="goto-step" data-step="2">Switch track</button>
           <button type="button" class="btn-ghost" data-act="goto-step" data-step="4">Edit study preferences</button>
         </div>
       </section>
@@ -715,7 +769,7 @@
   // =========================================================================
   // MAIN RENDER DISPATCH
   // =========================================================================
-  function render() {
+  function render(shouldSave) {
     stopMedia();
     renderStepDots();
 
@@ -743,13 +797,12 @@
       h1.focus({ preventScroll: true });
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
-    E.save(state);
+    if (shouldSave !== false) E.save(state);
   }
 
   // =========================================================================
   // INTERACTION HANDLERS
   // =========================================================================
-
   function refreshExplainer() {
     const box = $('explainer-box');
     if (box) box.innerHTML = renderExplainerInner();
@@ -787,6 +840,7 @@
 
     E.recordAttempt(state, {
       skillId: ex.skillId,
+      questionId: ex.questionId,
       isCorrect: ok,
       question: ex.statement,
       chosen: ex.choices[idx],
@@ -795,11 +849,9 @@
     });
 
     if (!ok) {
-      exerciseWrongOnce = true;
       btn.classList.add('wrong');
       const mark = btn.querySelector('.ans-mark');
       if (mark) mark.textContent = '✕';
-      // Dynamic evidence underlines for Reading (yellow + purple)
       const pBox = $('passage-box');
       if (pBox) pBox.classList.add('show-highlights');
 
@@ -860,7 +912,6 @@
     });
   }
 
-  // Event delegation on #screen
   screenEl.addEventListener('click', (ev) => {
     const btn = ev.target.closest('button[data-act]');
     if (!btn) return;
@@ -1022,7 +1073,6 @@
     }
   });
 
-  // Top controls
   $('back').addEventListener('click', () => {
     if (state.step === 4 && persIndex > 0) {
       persIndex -= 1;
@@ -1113,11 +1163,10 @@
     if (ev.key === 'Escape' && !coachDrawer.hidden) closeCoach();
   });
 
-  // Initial render (respect ?view=dashboard deep link if present)
   try {
     const params = new URLSearchParams(window.location.search);
     if (params.get('view') === 'dashboard') state.step = 9;
   } catch (_) {}
 
-  render();
+  render(false);
 })();

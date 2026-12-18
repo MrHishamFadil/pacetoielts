@@ -7,10 +7,11 @@
 
   const DATA = {
     meta: {
-      version: '1.0.0',
+      version: '1.1.0',
       brand: 'Pace to IELTS',
       officialLinks: {
         testTypes: 'https://ielts.org/take-a-test/test-types',
+        generalTraining: 'https://ielts.org/take-a-test/test-types/ielts-general-training-test',
         testFormat: 'https://ielts.org/take-a-test/preparation-resources/sample-test-questions',
         scoring: 'https://ielts.org/organisations/ielts-for-organisations/ielts-scoring-in-detail',
         ukvi: 'https://ielts.org/take-a-test/test-types/ielts-for-ukvi'
@@ -70,7 +71,7 @@
           title: 'How Pace to IELTS helps you improve',
           visual: 'roadmap',
           caption: 'Short guided lessons, honest feedback, mistake tracking, and spaced revision — without guessing your band from one question.',
-          transcript: 'On Pace to IELTS, you start with one guided question to see how exam traps work, build a personal study plan, track your mistakes, and practise with full Academic tests when you are ready.',
+          transcript: 'On Pace to IELTS, you start with one guided question to see how exam traps work, build a personal study plan, track your mistakes, and practise with full tests suited to your track.',
           checkpoint: {
             question: 'Quick check: Can a single practice question tell you your real IELTS band?',
             options: ['Yes, immediately', 'No — you need full multi-skill practice'],
@@ -135,16 +136,17 @@
       }
     ],
 
-    // P04: Understand the 4 exam sections (official verified facts)
+    // P04: Understand the 4 exam sections (official verified facts + track-specific plans)
     skills: [
       {
         id: 'listening',
         index: 0,
         name: 'Listening',
         color: 'c0',
+        sharedAcrossTracks: true,
         timing: '~30 minutes',
         timingDetail: '~30 min audio (+10 min transfer on paper; ~2 min review on computer)',
-        structure: '4 parts · 40 questions (everyday conversation → monologue → academic discussion → academic lecture)',
+        structure: '4 parts · 40 questions (identical in Academic and General Training)',
         questionTypes: ['Form / note / table completion', 'Multiple choice', 'Matching', 'Plan / map / diagram labelling'],
         criteria: '1 mark per correct answer (out of 40). Spelling and word limits matter strictly.',
         challenge: 'Speakers often correct themselves or mention a tempting wrong detail first (distractors).',
@@ -157,7 +159,13 @@
           'Spot self-corrections & distractors',
           'Predict missing nouns and numbers before listening',
           'Practise Part 1 & Part 2 everyday dialogues',
-          'Build stamina for Part 3 & Part 4 academic audio'
+          'Build stamina for Part 3 & Part 4 discussions and talks'
+        ],
+        planStepsGeneral: [
+          'Spot self-corrections & distractors (same test in GT & Academic)',
+          'Predict missing nouns and numbers before listening',
+          'Practise Part 1 & Part 2 everyday social dialogues',
+          'Build stamina for Part 3 & Part 4 multi-speaker audio'
         ]
       },
       {
@@ -165,9 +173,10 @@
         index: 1,
         name: 'Reading',
         color: 'c1',
+        sharedAcrossTracks: false,
         timing: '60 minutes',
         timingDetail: '60 minutes total (no extra transfer time)',
-        structure: '3 passages · 40 questions (Academic: 3 long academic texts; GT: everyday + workplace + 1 long text)',
+        structure: '3 passages/sections · 40 questions (Academic: 3 long academic texts; General Training: everyday + workplace + 1 long text)',
         questionTypes: ['True / False / Not Given', 'Matching headings & information', 'Summary / sentence completion', 'Multiple choice'],
         criteria: '1 mark per correct answer (out of 40). Answers come strictly from the text — never outside knowledge.',
         challenge: 'Confusing “False” (text contradicts the statement) with “Not Given” (text does not say).',
@@ -181,6 +190,12 @@
           'Compare qualifiers, dates, and paraphrased claims',
           'Practise matching headings under a 20-min timer',
           'Complete a full 60-minute Academic Reading test'
+        ],
+        planStepsGeneral: [
+          'Master True / False / Not Given checks on everyday notices',
+          'Scan workplace policies and advertisements accurately',
+          'Practise paraphrasing and heading matching for Section 3',
+          'Work through official IELTS General Training Reading samples'
         ]
       },
       {
@@ -188,10 +203,11 @@
         index: 2,
         name: 'Writing',
         color: 'c2',
+        sharedAcrossTracks: false,
         timing: '60 minutes',
         timingDetail: '60 minutes (suggested: 20 min Task 1 · 40 min Task 2)',
         structure: '2 tasks · Task 1 (150+ words: Academic chart/map/process; GT letter) · Task 2 (250+ words essay, worth twice Task 1)',
-        questionTypes: ['Academic Task 1: trends, comparisons, processes, maps', 'Task 2: opinion, discussion, problem/solution, advantages/disadvantages'],
+        questionTypes: ['Academic Task 1: trends, comparisons, processes, maps', 'General Training Task 1: formal, semi-formal, or informal letter', 'Task 2 (both tracks): opinion, discussion, problem/solution, advantages/disadvantages'],
         criteria: '4 equal criteria (25% each): Task Achievement/Response, Coherence & Cohesion, Lexical Resource, Grammatical Range & Accuracy.',
         challenge: 'Writing vague general statements instead of developing one clear point with a reason and concrete example.',
         challengeLabel: 'I struggle to organise ideas.',
@@ -201,9 +217,15 @@
         lessonHref: 'writing-sampler.html',
         planSteps: [
           'Build Claim → Reason → Example body paragraphs',
-          'Write clear Task 1 overviews without listing every number',
+          'Write clear Academic Task 1 overviews without listing every number',
           'Check cohesion and avoid memorised templates',
-          'Submit a timed essay for criterion-based feedback'
+          'Submit a timed Academic essay for criterion-based feedback'
+        ],
+        planStepsGeneral: [
+          'Build Claim → Reason → Example Task 2 essay paragraphs',
+          'Practise General Training Task 1 letters (formal, semi-formal, informal)',
+          'Match tone and cover all three letter bullet points clearly',
+          'Review official IELTS General Training Writing sample tasks'
         ]
       },
       {
@@ -211,10 +233,11 @@
         index: 3,
         name: 'Speaking',
         color: 'c3',
+        sharedAcrossTracks: true,
         timing: '11–14 minutes',
         timingDetail: '11–14 minutes face-to-face or video call with a certified examiner',
-        structure: '3 parts · Part 1 (familiar topics) · Part 2 (1-min prep + 1–2 min talk) · Part 3 (abstract discussion)',
-        questionTypes: ['Personal questions (work, study, hometown)', 'Long turn cue card', 'Two-way analytical discussion'],
+        structure: '3 parts · identical in Academic and General Training (Part 1 familiar topics · Part 2 cue card · Part 3 discussion)',
+        questionTypes: ['Personal questions (work, study, hometown)', 'Long turn cue card (1-min prep + 1–2 min talk)', 'Two-way analytical discussion'],
         criteria: '4 equal criteria (25% each): Fluency & Coherence, Lexical Resource, Grammatical Range & Accuracy, Pronunciation.',
         challenge: 'Giving one-word answers or freezing mid-sentence while hunting for “fancy” vocabulary.',
         challengeLabel: 'I run out of things to say.',
@@ -224,6 +247,12 @@
         lessonHref: 'speaking.html',
         planSteps: [
           'Extend Part 1 answers with Answer → Reason → Example',
+          'Use the 1-minute Part 2 note card effectively',
+          'Practise Part 3 opinion & comparison phrases',
+          'Record and self-check fluency and clarity'
+        ],
+        planStepsGeneral: [
+          'Extend Part 1 answers with Answer → Reason → Example (same in GT & Academic)',
           'Use the 1-minute Part 2 note card effectively',
           'Practise Part 3 opinion & comparison phrases',
           'Record and self-check fluency and clarity'
@@ -240,7 +269,7 @@
         type: 'choice',
         options: [
           { value: '6.0', label: 'Band 6.0', note: 'Solid foundation' },
-          { value: '6.5', label: 'Band 6.5', note: 'Common university entry' },
+          { value: '6.5', label: 'Band 6.5', note: 'Common university or visa entry' },
           { value: '7.0', label: 'Band 7.0', note: 'Competitive degrees & licensing' },
           { value: '7.5+', label: 'Band 7.5 – 8.5', note: 'High-band mastery' }
         ]
@@ -251,7 +280,7 @@
         sub: 'Be honest — this only tailors your starting pace.',
         type: 'choice',
         options: [
-          { value: 'beginner', label: 'Building basics', note: 'Everyday topics are fine; academic English feels hard' },
+          { value: 'beginner', label: 'Building basics', note: 'Everyday topics are fine; exam texts feel hard' },
           { value: 'intermediate', label: 'Intermediate', note: 'I understand most texts but lose marks under time pressure' },
           { value: 'upper', label: 'Upper-intermediate', note: 'Comfortable in English; aiming for exam strategy & Band 7+' },
           { value: 'advanced', label: 'Advanced', note: 'Targeting Band 7.5–8.5 fine-tuning' }
@@ -300,7 +329,7 @@
         options: [
           { value: 'reading', label: 'Reading', note: 'Timing & True/False/Not Given traps' },
           { value: 'listening', label: 'Listening', note: 'Distractors & keeping up with audio' },
-          { value: 'writing', label: 'Writing', note: 'Structure, coherence & academic tone' },
+          { value: 'writing', label: 'Writing', note: 'Structure, coherence & tone' },
           { value: 'speaking', label: 'Speaking', note: 'Extending answers naturally without freezing' }
         ]
       },
@@ -313,7 +342,7 @@
           { value: 'university', label: 'University admission', note: 'Securing my degree offer' },
           { value: 'career', label: 'Career & licensing', note: 'Unlocking my next professional step' },
           { value: 'migration', label: 'Relocation / visa', note: 'Meeting official language requirements' },
-          { value: 'confidence', label: 'Personal mastery', note: 'Proving my academic English level' }
+          { value: 'confidence', label: 'Personal mastery', note: 'Proving my English level' }
         ]
       },
       {
@@ -329,9 +358,10 @@
       }
     ],
 
-    // P06–P08: Worked examples & Interactive exercises for all 4 skills
+    // P06–P08: Worked examples & Interactive exercises for all 4 skills (with track-aware next actions)
     exercises: {
       reading: {
+        questionId: 'reading-tfng-library-01',
         skillId: 'reading',
         skillName: 'Reading',
         badge: 'True / False / Not Given',
@@ -341,7 +371,6 @@
         workedQuestion: 'Statement: “The café opens at 9 am on Sundays.”',
         workedAnswer: 'Not Given',
         workedExplain: 'The passage only mentions weekdays. It says nothing about Sundays — so we cannot say True or False.',
-        // Exact approved video walkthrough question + dynamic highlight segments
         passageParts: [
           { text: 'From Monday to Friday', hl: 'yellow' },
           { text: ', the library closes at 8 pm. ', hl: null },
@@ -359,11 +388,15 @@
         mistakeTag: 'Qualifier / day mismatch (weekdays vs Saturdays)',
         successTitle: 'Exactly right — False!',
         successProof: 'The passage states that 8 pm is for Monday to Friday, while on Saturdays the library closes at 5 pm. That directly contradicts the statement.',
-        nextActionLabel: 'Try full Reading TFNG practice',
-        nextHref: 'reading-tfng.html'
+        nextActionLabel: 'Try full Academic Reading TFNG practice',
+        nextHref: 'reading-tfng.html',
+        nextActionLabelGeneral: 'Open official IELTS General Training Reading samples ↗',
+        nextHrefGeneral: 'https://ielts.org/take-a-test/preparation-resources/sample-test-questions',
+        nextExternalGeneral: true
       },
 
       listening: {
+        questionId: 'listening-distractor-meeting-01',
         skillId: 'listening',
         skillName: 'Listening',
         badge: 'Distractor & Self-Correction',
@@ -392,10 +425,14 @@
         successTitle: 'Spot on — 6:30!',
         successProof: '6:00 was mentioned first, then rejected because of a lecture. “Half past six” (6:30) is confirmed when Speaker A says “Yes, that works.”',
         nextActionLabel: 'Practise Listening Distractors',
-        nextHref: 'listening-distractors.html'
+        nextHref: 'listening-distractors.html',
+        nextActionLabelGeneral: 'Practise Listening Distractors (same in GT & Academic)',
+        nextHrefGeneral: 'listening-distractors.html',
+        nextExternalGeneral: false
       },
 
       writing: {
+        questionId: 'writing-task2-support-01',
         skillId: 'writing',
         skillName: 'Writing',
         badge: 'Task 2 · Paragraph Support',
@@ -423,10 +460,14 @@
         successTitle: 'Strong paragraph development!',
         successProof: 'Option 2 explains the mechanism (“six weeks in a real office or lab”) and gives concrete skills (“workplace software and teamwork habits”) tied directly to the topic sentence.',
         nextActionLabel: 'Try the 5-minute Writing exercise',
-        nextHref: 'writing-sampler.html'
+        nextHref: 'writing-sampler.html',
+        nextActionLabelGeneral: 'Open official IELTS General Training Writing samples ↗',
+        nextHrefGeneral: 'https://ielts.org/take-a-test/preparation-resources/sample-test-questions',
+        nextExternalGeneral: true
       },
 
       speaking: {
+        questionId: 'speaking-part1-extend-01',
         skillId: 'speaking',
         skillName: 'Speaking',
         badge: 'Part 1 · Extending Naturally',
@@ -458,11 +499,14 @@
         successTitle: 'Natural, extended response!',
         successProof: 'Option 2 hits all three beats: direct answer (“Yes, I really do”), natural reason (“stops me checking my phone”), and specific detail (“finished two full Reading sections last week”).',
         nextActionLabel: 'Explore Speaking practice',
-        nextHref: 'speaking.html'
+        nextHref: 'speaking.html',
+        nextActionLabelGeneral: 'Explore Speaking practice (same in GT & Academic)',
+        nextHrefGeneral: 'speaking.html',
+        nextExternalGeneral: false
       }
     },
 
-    // P12: Visual Interactive Roadmap Nodes
+    // P12: Visual Interactive Roadmap Nodes — Academic track
     roadmapNodes: [
       {
         id: 'discover',
@@ -500,10 +544,10 @@
       {
         id: 'diagnostic',
         step: 4,
-        title: '30-Minute Diagnostic Test',
-        skill: 'Reading & Listening',
+        title: '30-Minute Academic Diagnostic Test',
+        skill: 'Academic Reading & Listening',
         est: '30 min',
-        desc: 'Pinpoint your real strengths and weak question types across Reading and Listening.',
+        desc: 'Pinpoint your real strengths and weak question types across Academic Reading and Listening.',
         actionLabel: 'Open Free Diagnostic →',
         actionType: 'link',
         href: 'diagnostic.html'
@@ -511,11 +555,11 @@
       {
         id: 'timed-drills',
         step: 5,
-        title: 'Full Timed Skill Practice',
-        skill: 'All 4 Skills',
+        title: 'Full Timed Academic Practice',
+        skill: 'All 4 Academic Skills',
         est: '45–60 min',
         desc: 'Work through full original Academic Reading, Listening, Writing, and Speaking sets.',
-        actionLabel: 'Browse Practice Tests →',
+        actionLabel: 'Browse Academic Practice →',
         actionType: 'link',
         href: 'reading.html'
       },
@@ -525,10 +569,80 @@
         title: 'Criterion-Based Tutor Feedback',
         skill: 'Writing & Speaking',
         est: 'Weekly',
-        desc: 'See how Mr Hisham marks Writing and Speaking against official IELTS band descriptors.',
+        desc: 'See how Mr Hisham marks Academic Writing and Speaking against official IELTS band descriptors.',
         actionLabel: 'How Marking Works →',
         actionType: 'link',
         href: 'how-marking-works.html'
+      }
+    ],
+
+    // P12: Visual Interactive Roadmap Nodes — General Training track (strictly GT-appropriate, no Academic-only recs)
+    roadmapNodesGeneral: [
+      {
+        id: 'discover',
+        step: 1,
+        title: 'Meet IELTS & Confirm GT Track',
+        skill: 'Foundation',
+        est: '3 min',
+        desc: 'Understand the 4 skills, 0–9 band scale, and confirm whether you need General Training or IELTS for UKVI.',
+        actionLabel: 'Review Discover IELTS',
+        actionType: 'goto',
+        targetStep: 1
+      },
+      {
+        id: 'personalize',
+        step: 2,
+        title: 'Personalise Your GT Study Plan',
+        skill: 'Planning',
+        est: '2 min',
+        desc: 'Set your target band, exam timeline, daily study minutes, and priority skill.',
+        actionLabel: 'Update my preferences',
+        actionType: 'goto',
+        targetStep: 4
+      },
+      {
+        id: 'first-guided',
+        step: 3,
+        title: 'Guided Skill Warm-Up',
+        skill: 'Core Strategy',
+        est: '5 min',
+        desc: 'Practise trap-spotting in Listening, Speaking, Reading TFNG, and Task 2 paragraph structure.',
+        actionLabel: 'Practise another skill',
+        actionType: 'goto',
+        targetStep: 5
+      },
+      {
+        id: 'gt-shared-skills',
+        step: 4,
+        title: 'Listening & Speaking Practice (Shared Format)',
+        skill: 'Listening & Speaking',
+        est: '25–30 min',
+        desc: 'Listening and Speaking are identical in IELTS General Training and Academic — practise freely on Pace to IELTS.',
+        actionLabel: 'Open Listening Practice →',
+        actionType: 'link',
+        href: 'listening.html'
+      },
+      {
+        id: 'gt-official-rw',
+        step: 5,
+        title: 'Official General Training Reading & Writing',
+        skill: 'GT Reading & GT Letters',
+        est: '60 min',
+        desc: 'Pace to IELTS specialises in Academic Reading & Writing. For authentic General Training workplace passages and Task 1 letters, use official IELTS.org sample materials.',
+        actionLabel: 'Official IELTS GT Samples ↗',
+        actionType: 'external',
+        href: 'https://ielts.org/take-a-test/preparation-resources/sample-test-questions'
+      },
+      {
+        id: 'gt-scoring',
+        step: 6,
+        title: 'Official General Training Scoring Guide',
+        skill: 'Band Criteria & UKVI Check',
+        est: '10 min',
+        desc: 'Review official IELTS General Training Reading band conversion and verify whether your visa requires IELTS for UKVI.',
+        actionLabel: 'Official GT Test Guide ↗',
+        actionType: 'external',
+        href: 'https://ielts.org/take-a-test/test-types/ielts-general-training-test'
       }
     ],
 
@@ -538,60 +652,60 @@
         id: 'tfng',
         prompt: 'False vs Not Given — how do I stop mixing them up?',
         keywords: ['false', 'not given', 'tfng', 'reading', 'true'],
-        answer: 'Use the contradiction test: if you can point to a sentence in the passage that proves the statement is WRONG (like “closes at 5 pm” vs “closes at 8 pm”), choose **False**. If the passage simply does not give enough information to prove it right OR wrong, choose **Not Given**. Never use outside knowledge.'
+        answer: 'Use the contradiction test: if you can point to a sentence in the passage that proves the statement is WRONG (like “closes at 5 pm” vs “closes at 8 pm”), choose False. If the passage simply does not give enough information to prove it right OR wrong, choose Not Given. Never use outside knowledge.'
       },
       {
         id: 'distractors',
         prompt: 'How do I stop falling for Listening distractors?',
         keywords: ['listening', 'distractor', 'audio', 'correction', 'miss'],
-        answer: 'IELTS speakers love mentioning a tempting first answer and then changing it with words like *“actually”*, *“oh wait”*, *“instead”*, or *“sorry, I meant”*. Keep your pencil hovering until the speaker finishes the turn and confirms the final detail.'
+        answer: 'IELTS speakers love mentioning a tempting first answer and then changing it with words like “actually”, “oh wait”, “instead”, or “sorry, I meant”. Keep your pencil hovering until the speaker finishes the turn and confirms the final detail.'
       },
       {
         id: 'writing',
         prompt: 'How should I structure a Task 2 body paragraph?',
         keywords: ['writing', 'task 2', 'essay', 'paragraph', 'structure', 'ideas'],
-        answer: 'Keep each body paragraph focused on ONE central idea using 4 clean sentences: (1) Clear topic sentence, (2) Explanation of *why* or *how*, (3) Specific, realistic example, and (4) Short link back to the essay question. Depth beats listing five shallow points.'
+        answer: 'Keep each body paragraph focused on ONE central idea using 4 clean sentences: (1) Clear topic sentence, (2) Explanation of why or how, (3) Specific, realistic example, and (4) Short link back to the essay question. Depth beats listing five shallow points.'
       },
       {
         id: 'speaking',
         prompt: 'What if I freeze or run out of things to say in Speaking?',
         keywords: ['speaking', 'freeze', 'short', 'fluency', 'part 1', 'part 2'],
-        answer: 'Fall back on the 3-beat frame: **Direct Answer → Reason → Real Example**. If you need half a second to think in Part 3, use natural thinking phrases like *“That’s an interesting question — from what I’ve noticed…”* instead of going silent.'
+        answer: 'Fall back on the 3-beat frame: Direct Answer → Reason → Real Example. If you need half a second to think in Part 3, use natural thinking phrases like “That’s an interesting question — from what I’ve noticed…” instead of going silent.'
       },
       {
         id: 'routine',
         prompt: 'Build me a realistic 15–30 minute daily IELTS routine.',
         keywords: ['routine', 'daily', 'time', 'busy', 'plan', 'schedule', 'minutes'],
-        answer: 'With 15–30 minutes a day: **Mon/Wed** = 1 Reading passage type + log mistakes; **Tue/Thu** = 1 Listening part at 1x speed (check distractors); **Fri** = 1 Writing body paragraph or 5-min Writing sampler; **Sat** = 5-min Speaking self-recording + review your Mistake Notebook.'
+        answer: 'With 15–30 minutes a day: Mon/Wed = 1 Reading passage type + log mistakes; Tue/Thu = 1 Listening part at 1x speed (check distractors); Fri = 1 Writing body paragraph; Sat = 5-min Speaking self-recording + review your Mistake Notebook.'
       },
       {
         id: 'band',
         prompt: 'Can this guided start tell me my real IELTS band?',
         keywords: ['band', 'score', 'estimate', 'predict', 'diagnostic'],
-        answer: 'No — Pace to IELTS never guesses your band from a single question. Complete the guided warm-up first, then take the free 30-minute Reading & Listening diagnostic to see your starting accuracy profile.'
+        answer: 'No — Pace to IELTS never guesses your band from a single question. Complete the guided warm-up first, then move on to full timed practice matched to your Academic or General Training track.'
       }
     ],
 
-    // P13: 3-tier Premium preview comparison (SAR 0, preview only, no payments)
+    // P13: Private 3-tier preview comparison (ONLY rendered when ?preview=tiers is in URL; zero currency/SAR text)
     tiersPreview: [
       {
         name: 'Free (Available Now)',
-        badge: 'Active · SAR 0',
+        badge: 'Active · Free',
         highlight: false,
-        note: 'Everything on Pace to IELTS today is 100% free.',
+        note: 'Everything on Pace to IELTS today is free to use.',
         features: [
           'Full guided IELTS start & interactive explainer',
           'Original Academic Reading & Listening practice tests',
-          '30-minute Diagnostic Test & 5-minute Writing exercise',
+          '30-minute Academic Diagnostic & 5-minute Writing exercise',
           'Personal Mistake Notebook & Spaced Revision schedule',
           'Visual Learning Roadmap & automated study tips'
         ]
       },
       {
-        name: 'Premium (Preview Only)',
-        badge: 'Preview · Not on sale',
+        name: 'Premium (Private Concept Preview)',
+        badge: 'Concept Preview',
         highlight: true,
-        note: 'Concept preview for future phases — zero payments enabled.',
+        note: 'Internal preview only — not on sale and no checkout exists.',
         features: [
           'Everything in Free',
           'Extended adaptive micro-drill packs across all question types',
@@ -600,12 +714,12 @@
         ]
       },
       {
-        name: 'Premium + Tutor Coach (Preview Only)',
-        badge: 'Preview · Not on sale',
+        name: 'Premium + Tutor Coach (Private Concept Preview)',
+        badge: 'Concept Preview',
         highlight: false,
-        note: 'Concept preview — current class students already use Tutor Feedback.',
+        note: 'Internal preview only — current class students already use Tutor Feedback.',
         features: [
-          'Everything in Premium Preview',
+          'Everything in Premium Concept Preview',
           'Regular Writing & Speaking marking by Mr Hisham',
           'Personalised weekly homework assignments & band-criteria notes',
           'Exam-week readiness review'
