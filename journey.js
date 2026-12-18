@@ -1,96 +1,1123 @@
-(() => {
-'use strict';
-const $ = id => document.getElementById(id);
-const screen = $('screen'), home = screen.innerHTML;
-const skills = ['Listening','Reading','Writing','Speaking'];
-const challenges = ['I miss details when people speak.','I get stuck between two answers.','I struggle to organise ideas.','I run out of things to say.'];
-const icons = [
- '<path d="M8 34v-4a24 24 0 0 1 48 0v4"/><rect x="4" y="30" width="13" height="24" rx="5" fill="#51438c"/><rect x="47" y="30" width="13" height="24" rx="5" fill="#51438c"/>',
- '<path fill="white" d="M3 10l29 8 29-8v39l-29 8-29-8zM32 18v39M10 23l14 4m-14 6 14 4m16-10 14-4m-14 14 14-4"/>',
- '<path fill="white" d="M5 59l4-16L48 4l12 12-39 39zM9 43l12 12M40 12l12 12"/>',
- '<rect x="4" y="8" width="56" height="39" rx="14" fill="#51438c"/><path fill="#51438c" d="M19 46v10l13-10"/><path stroke="white" stroke-width="6" d="M19 28h.1M32 28h.1M45 28h.1"/>'
-];
-const icon = i => '<svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="#51438c" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">'+icons[i]+'</svg>';
-const heading = (label,title,body) => '<small>0'+step+' &nbsp; / &nbsp; '+label+'</small><h1 tabindex="-1">'+title+'</h1><p>'+body+'</p>';
-const button = (label,act='next') => '<button class="primary" data-act="'+act+'">'+label+'</button>';
-const cards = (arr,fn,layout='grid') => '<div class="'+layout+'">'+arr.map(fn).join('')+'</div>';
-const questions = [
- {tip:'Listen for corrections.',why:'Speakers sometimes change their minds. Wait for the last confirmed detail.',sample:'“I wanted the red one, but I bought the blue one.”',lesson:'The speaker bought blue. The first colour was only a preference.',source:'“Let’s meet at six. Actually, my class finishes at six. Can we make it half past six instead? Yes, that works.”',ask:'What time did they agree to meet?',choices:['6:00','6:30','7:00'],right:1,hints:['Six is when class ends. Look for the new time.','','Half past means 30 minutes after the hour.'],proof:'“Half past six” means 6:30. “Yes, that works” confirms the change.',next:'Listen for changes of place',href:'listening-distractors.html'},
- {tip:'Find the proof.',why:'True means the text agrees. False means it contradicts the statement. Choose Not Given if you can’t tell.',sample:'“The café opens at nine on weekdays.”',lesson:'Does it open at nine on Sundays? Not Given. The text says nothing about Sunday.',source:'From Monday to Friday, the library closes at 8 pm. On Saturdays, it closes at 5 pm.',ask:'The library closes at 8 pm on Saturdays.',choices:['True','False','Not Given'],right:1,hints:['8 pm applies to weekdays. Which closing time does the passage give for Saturday?','','Look at the second sentence. It gives a specific closing time.'],proof:'The library closes at 5 pm on Saturday, which contradicts the statement.',next:'Compare two dates',href:'reading-tfng.html'},
- {tip:'Support your point.',why:'In a Task 2 essay, connect your opinion to a specific reason or example.',sample:'“Parks help people stay active.”',lesson:'“For example, a free running track gives neighbours a place to exercise.” This shows how the idea works.',source:'Public transport can reduce congestion.',ask:'Which sentence best explains why?',choices:['One bus can carry dozens of people who might otherwise drive separately.','Many cities have buses.','Transport is important.'],right:0,hints:['','This states a fact. How would there be fewer cars?','Look for a direct connection to traffic.'],proof:'The bus example explains how the number of cars can fall.',next:'Build a full paragraph',href:'writing-task2-structure.html'},
- {tip:'Extend your answer.',why:'Give a direct answer, then add a relevant reason or a personal example. Say it aloud.',sample:'“Do you like cooking?”',lesson:'“Yes. I often cook with my brother because it gives us time to talk.”',source:'Where do you prefer to study, and why?',ask:'Which response gives both a place and a reason?',choices:['Usually in the library.','I study every day.','At home, because my room is quiet.'],right:2,hints:['You have the place. What makes it a good place?','How often is different from where and why.',''],proof:'“At home” answers where. “Because my room is quiet” explains why. Try your own answer aloud.',next:'Practise a personal response',href:'speaking.html'}
-];
-let step=0, academic=true, skill=1, errors=0, solved=false;
-function render(){
- if(window.speechSynthesis) window.speechSynthesis.cancel();
- const q=questions[skill],type=academic?'IELTS Academic':'IELTS General Training';
- let html='';
- if(step===0) html=home;
- if(step===1) html=heading('Get oriented','What is IELTS?','The International English Language Testing System assesses how you use English across four skills.')+
- cards(['Follow a conversation','Find evidence in a text','Organise your ideas','Explain your viewpoint'],(a,i)=>'<div class="card c'+i+'">'+icon(i)+'<b>'+skills[i]+'</b>'+a+'</div>')+button('Find my test');
- if(step===2) html=heading('Choose a test','Why take IELTS?','Check which test your university, employer or visa authority accepts before booking.')+
- cards(['I want to study at university or apply for professional registration.','I need English for work, training below degree level or certain migration routes.'],(t,i)=>'<button class="card c'+(1-i)+'" data-act="type" data-n="'+i+'"><b>IELTS '+(i?'General Training':'Academic')+'</b>'+t+'</button>','grid types');
- if(step===3) html=heading(type,'What will I do?','Listening and Speaking are the same in both tests. Reading and Writing differ.')+
- cards(['Follow recordings · About 30 min',academic?'Read three passages · 60 min':'Read everyday, workplace and general texts · 60 min',academic?'Describe a visual and write an essay · 60 min':'Write a letter and an essay · 60 min','Talk with an examiner · 11–14 min'],(t,i)=>'<div class="card">'+icon(i)+'<div><b>'+skills[i]+'</b>'+t+'</div></div>','stack')+button('Choose a starting skill');
- if(step===4) html=heading('Make a plan','What feels hardest?','Choose one challenge. We’ll try a short exercise and show you how to improve.')+
- cards(challenges,(t,i)=>'<button class="card c'+i+'" data-act="skill" data-n="'+i+'">'+icon(i)+'<span><b>'+skills[i]+' →</b>'+t+'</span></button>','stack');
- if(step===5) html=heading(skills[skill]+' coach',q.tip,q.why)+'<div class="card c'+skill+'"><small>Worked example</small><b>'+q.sample+'</b>'+q.lesson+'</div>'+button('Start my first test')+'<p class="note">One practice question · No timer · No band estimate</p>';
- if(step===6){
-  errors=0; solved=false;
-  let source='<div class="card c'+skill+'"><small>'+['Conversation','Passage','Main idea','Speaking prompt'][skill]+'</small><b>'+q.source+'</b></div>';
-  if(skill===0) source='<button class="primary" data-act="play">Play sample voice</button><p id="audioState" role="status"></p><details><summary>Read transcript</summary>'+source+'</details>';
-  html=heading(type+' · '+skills[skill],['Catch the change','True, False or Not Given?','Choose the supporting detail','Choose a complete answer'][skill],skill===1?q.why:'A short skill check. Choose one answer for feedback.')+source+'<h2>'+q.ask+'</h2>'+
-  cards(q.choices,(a,i)=>'<button data-act="answer" aria-pressed="false" data-n="'+i+'">'+a+'</button>','answers')+'<div id="response" role="status" class="feedback"></div><div id="forward"></div>';
- }
- if(step===7){
-  const url=academic?q.href:'https://ielts.org/take-a-test/preparation-resources/sample-test-questions/general-training-test';
-  html=heading('My journey',errors?'You used the feedback.':'You got it first time!',errors?'Try the same skill with new material before moving on.':'Now try the skill again without a hint.')+
-   '<div class="card c1"><small>My '+skills[skill]+' plan</small><b>✓ '+q.tip+'</b><p>2. '+q.next+'</p>3. Try three questions without hints.</div>'+
-   '<div class="feedback c0"><b>Full journey · Premium preview</b>All four skills, saved mistakes and weekly reviews. Coming soon.</div>'+
-   '<a class="primary" href="'+url+'">'+(academic?'Continue practice':'Official practice ↗')+'</a><p class="note">'+(academic?'The next lesson requires Google sign-in.':'Continue with official General Training materials.')+'</p>'+button('Try another skill','again');
- }
- $('controls').hidden=!step;
- document.querySelector('progress').value=step||1;
- screen.innerHTML=html;
- const title=screen.querySelector('h1');
- title.tabIndex=-1;title.focus({preventScroll:true});window.scrollTo(0,0);
-}
-function answer(b,n){
- if(solved)return;
- const q=questions[skill],ok=n===q.right,box=$('response');
- for(const other of b.parentElement.children)other.setAttribute('aria-pressed',String(other===b));
- box.className='feedback '+(ok?'c3':'c2');
- if(!ok){errors++;box.textContent='Try again. '+q.hints[n];return;}
- solved=true;b.parentElement.classList.add('done');
- for(const other of b.parentElement.children)other.setAttribute('aria-disabled','true');
- box.innerHTML='<b>Correct!</b>'+q.proof;
- $('forward').innerHTML=button('See my next step');
-}
-function play(){
- const msg=$('audioState'),fail=()=>{msg.textContent='Audio unavailable. Open the transcript below.';};
- if(!window.speechSynthesis)return fail();
- window.speechSynthesis.cancel();
- const voice=new SpeechSynthesisUtterance(questions[0].source);
- voice.lang='en-GB';voice.rate=.9;voice.onerror=fail;
- voice.onstart=()=>{msg.textContent='Playing the sample…';};
- voice.onend=()=>{msg.textContent='Play again if you need to.';};
- window.speechSynthesis.speak(voice);
-}
-screen.addEventListener('click',event=>{
- const b=event.target.closest('button[data-act]');if(!b)return;
- const n=Number(b.dataset.n);
- switch(b.dataset.act){
- case 'play':return play();
- case 'answer':return answer(b,n);
- case 'start':step=1;break;
- case 'type':academic=n===0;step=3;break;
- case 'skill':skill=n;step=5;break;
- case 'again':step=4;break;
- case 'next':step++;break;
- default:return;
- }
- render();
-});
-$('back').onclick=()=>{step=Math.max(0,step-1);render();};
-$('reset').onclick=()=>{step=0;render();};
+/* Pace to IELTS — Phase 1 Interactive Student Journey Controller (P01–P13) */
+(function () {
+  'use strict';
+
+  const D = window.PTI_JOURNEY_DATA;
+  const E = window.PTI_JOURNEY_ENGINE;
+  if (!D || !E) return;
+
+  const $ = (id) => document.getElementById(id);
+  const screenEl = $('screen');
+  const controlsEl = $('controls');
+  const stepLabelEl = $('step-label');
+  const stepDotsEl = $('step-dots');
+  const confettiEl = $('confetti-layer');
+
+  const STEP_NAMES = [
+    'Welcome',
+    'Discover IELTS',
+    'Choose Track',
+    'Exam Breakdown',
+    'Personalise',
+    'Choose Skill',
+    'Worked Example',
+    'Guided Practice',
+    'Your Plan',
+    'My Dashboard'
+  ];
+
+  const SKILL_ICONS = {
+    listening: '<path d="M8 34v-4a24 24 0 0 1 48 0v4"/><rect x="4" y="30" width="13" height="24" rx="5" fill="#51438c"/><rect x="47" y="30" width="13" height="24" rx="5" fill="#51438c"/>',
+    reading: '<path fill="#fff" d="M3 10l29 8 29-8v39l-29 8-29-8zM32 18v39M10 23l14 4m-14 6 14 4m16-10 14-4m-14 14 14-4"/>',
+    writing: '<path fill="#fff" d="M5 59l4-16L48 4l12 12-39 39zM9 43l12 12M40 12l12 12"/>',
+    speaking: '<rect x="4" y="8" width="56" height="39" rx="14" fill="#51438c"/><path fill="#51438c" d="M19 46v10l13-10"/><path stroke="#fff" stroke-width="6" d="M19 28h.1M32 28h.1M45 28h.1"/>'
+  };
+
+  function iconSvg(skillId) {
+    return '<svg class="skill-icon" aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="#51438c" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">' + (SKILL_ICONS[skillId] || '') + '</svg>';
+  }
+
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
+
+  // Runtime UI state
+  let state = E.load();
+  let persIndex = 0;
+  let exerciseSolved = false;
+  let exerciseWrongOnce = false;
+  let selectedRoadmapId = 'discover';
+  let activeAudio = null;
+
+  // Interactive Explainer Player state (P02)
+  let expSceneIdx = 0;
+  let expPlaying = false;
+  let expSpeed = 1;
+  let expCaptions = true;
+  let expTranscript = false;
+  let expProgress = 0;
+  let expTimer = null;
+  let expCpResult = {};
+
+  function stopMedia() {
+    if (expTimer) { clearInterval(expTimer); expTimer = null; expPlaying = false; }
+    if (activeAudio) {
+      try { activeAudio.pause(); activeAudio.currentTime = 0; } catch (_) {}
+      activeAudio = null;
+    }
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+  }
+
+  function renderStepDots() {
+    const isStep = state.step > 0 && state.step <= 8;
+    controlsEl.hidden = state.step === 0;
+    if (state.step === 9) {
+      stepLabelEl.textContent = 'My Dashboard & Roadmap';
+      stepDotsEl.innerHTML = '';
+      return;
+    }
+    stepLabelEl.textContent = 'My journey · Step ' + state.step + ' of 8 · ' + (STEP_NAMES[state.step] || '');
+    if (!isStep) { stepDotsEl.innerHTML = ''; return; }
+    let dots = '';
+    for (let i = 1; i <= 8; i++) {
+      const cls = i < state.step ? 'done' : (i === state.step ? 'active' : '');
+      dots += '<span class="step-dot ' + cls + '" aria-hidden="true"></span>';
+    }
+    stepDotsEl.innerHTML = dots;
+  }
+
+  function launchConfetti() {
+    if (!confettiEl) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    confettiEl.innerHTML = '';
+    const colors = ['#51438c', '#dded8a', '#ffb386', '#c4e9d7', '#ded9fa', '#fc805a'];
+    for (let i = 0; i < 42; i++) {
+      const piece = document.createElement('span');
+      piece.className = 'confetti-piece';
+      piece.style.left = (Math.random() * 98) + '%';
+      piece.style.background = colors[i % colors.length];
+      piece.style.animationDelay = (Math.random() * 0.65) + 's';
+      piece.style.animationDuration = (1.8 + Math.random() * 1.2) + 's';
+      confettiEl.appendChild(piece);
+    }
+    setTimeout(() => { if (confettiEl) confettiEl.innerHTML = ''; }, 3400);
+  }
+
+  // =========================================================================
+  // RENDERERS (P01 – P13)
+  // =========================================================================
+
+  // P01: Animated Hero Landing
+  function renderHero() {
+    const canContinue = E.hasProgress(state) && state.step !== 0;
+    const saved = E.hasProgress(state);
+    return `
+      <section class="hero-card" aria-label="Welcome to Pace to IELTS guided start">
+        <div class="hero-art">
+          <svg viewBox="0 0 800 440" role="img" aria-label="Animated stairs leading to an achievement flag with clouds and a paper plane">
+            <rect width="800" height="440" fill="#ded9fa"/>
+            <circle cx="536" cy="162" r="122" fill="#fff4ce"/>
+            <defs>
+              <g id="hero-cloud" fill="#ffffff"><circle r="21"/><circle cx="30" cy="-12" r="32"/><circle cx="65" r="21"/><rect width="65" height="21"/></g>
+              <path id="hero-spark" d="M0 -20 L5 -5 20 0 5 5 0 20 -5 5 -20 0 -5 -5Z" fill="#ffffff"/>
+              <g id="hero-step"><path fill="#7564bd" d="M0 0L154 64V450H0Z"/><path fill="#51438c" d="M154 64L309 0V450H154Z"/><path d="M0 0L155 -64 309 0 154 64Z"/></g>
+            </defs>
+            <g class="cloud"><use href="#hero-cloud" x="132" y="210"/><use href="#hero-cloud" x="675" y="122"/></g>
+            <use href="#hero-step" x="40" y="376" fill="#9990d7"/>
+            <use href="#hero-step" x="125" y="330" fill="#aaa2e5"/>
+            <use href="#hero-step" x="210" y="284" fill="#bbb2f1"/>
+            <use href="#hero-step" x="295" y="238" fill="#c8bef6"/>
+            <use href="#hero-step" x="380" y="192" fill="#eee9ff"/>
+            <use href="#hero-step" x="465" y="146" fill="#dded8a"/>
+            <path d="M616 143V34" stroke="#222129" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="616" cy="34" r="6" fill="#222129"/>
+            <path d="M619 39L696 57 619 84Z" fill="#fc805a"/>
+            <g class="spark"><use href="#hero-spark" x="94" y="72"/><use href="#hero-spark" x="364" y="92"/><use href="#hero-spark" x="728" y="195"/></g>
+            <g class="plane">
+              <path d="M80 212 Q178 280 245 184" stroke="#51438c" stroke-width="3" stroke-dasharray="7 9" fill="none"/>
+              <path fill="#51438c" d="M180 154L381 86 223 200 221 168Z"/>
+              <path fill="#ffffff" d="M180 154L381 86 223 168Z"/>
+              <path fill="#8674ca" d="M223 200L381 86 267 172Z"/>
+              <path fill="#ffffff" d="M244 167L381 86 320 208Z"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="hero-copy">
+          <span class="eyebrow">FREE GUIDED START</span>
+          <h1 tabindex="-1">Your first step<br><em>towards IELTS.</em></h1>
+          <p class="lead">Meet the exam, choose your Academic or General track, try your first guided question with instant trap-spotting hints, and unlock a personal study roadmap.</p>
+
+          <div class="btn-row">
+            <button type="button" class="btn-primary" data-act="start">Start my journey →</button>
+            ${saved ? '<button type="button" class="btn-secondary" data-act="dashboard">Continue my journey</button>' : ''}
+          </div>
+
+          <div class="btn-row" style="margin-top:10px">
+            <a class="btn-secondary" href="diagnostic.html">Take the free diagnostic</a>
+            <a class="btn-ghost" href="reading.html">Explore practice tests →</a>
+          </div>
+
+          <div class="hero-trust">
+            <span>✓ No account needed</span>
+            <span>✓ Go at your own pace</span>
+            <span>✓ 100% free &amp; original</span>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  // P02: Discover IELTS + Interactive Explainer Player
+  function renderExplainerInner() {
+    const scenes = D.discover.explainerScenes;
+    const sc = scenes[expSceneIdx] || scenes[0];
+    const cp = sc.checkpoint;
+    const cpRes = expCpResult[sc.id];
+
+    return `
+      <div class="explainer-top">
+        <span class="explainer-tag">Interactive Explainer · Scene ${expSceneIdx + 1} of ${scenes.length}</span>
+        <span style="font-size:0.82rem;opacity:0.85">Speed: ${expSpeed}x · Ready for video</span>
+      </div>
+      <div class="explainer-stage">
+        <h3>${esc(sc.title)}</h3>
+        ${expCaptions ? '<div class="explainer-caption">' + esc(sc.caption) + '</div>' : '<div style="font-size:0.85rem;opacity:0.75">(Captions hidden — toggle Captions below to show)</div>'}
+        ${cp ? `
+          <div class="exp-checkpoint">
+            <p>${esc(cp.question)}</p>
+            <div class="exp-cp-opts">
+              ${cp.options.map((opt, idx) => `
+                <button type="button" class="exp-btn ${cpRes && cpRes.chosen === idx ? 'active' : ''}" data-act="exp-cp" data-scene="${sc.id}" data-idx="${idx}">${esc(opt)}</button>
+              `).join('')}
+            </div>
+            ${cpRes ? '<div class="exp-cp-fb">' + esc(cpRes.ok ? cp.feedbackRight : cp.feedbackWrong) + '</div>' : ''}
+          </div>
+        ` : ''}
+      </div>
+      <div class="explainer-controls">
+        <button type="button" class="exp-btn ${expPlaying ? 'active' : ''}" data-act="exp-toggle">${expPlaying ? '⏸ Pause' : '▶ Play'}</button>
+        <button type="button" class="exp-btn" data-act="exp-replay">↺ Replay</button>
+        <input type="range" class="exp-scrubber" id="exp-scrub" min="0" max="${scenes.length - 1}" step="1" value="${expSceneIdx}" aria-label="Explainer scene scrubber">
+        <button type="button" class="exp-btn" data-act="exp-next">Next scene →</button>
+        <button type="button" class="exp-btn ${expCaptions ? 'active' : ''}" data-act="exp-captions">CC</button>
+        <button type="button" class="exp-btn ${expTranscript ? 'active' : ''}" data-act="exp-transcript">Transcript</button>
+        ${[0.75, 1, 1.25, 1.5].map(sp => `
+          <button type="button" class="exp-btn ${expSpeed === sp ? 'active' : ''}" data-act="exp-speed" data-sp="${sp}">${sp}x</button>
+        `).join('')}
+      </div>
+      ${expTranscript ? '<div class="exp-transcript"><strong>Transcript:</strong> ' + esc(sc.transcript) + '</div>' : ''}
+    `;
+  }
+
+  function renderStep1Discover() {
+    return `
+      <section class="surface-card">
+        <span class="eyebrow">Step 1 · Discover IELTS</span>
+        <h1 tabindex="-1">What is IELTS, in plain English?</h1>
+        <p class="lead"><strong>${esc(D.discover.fullName)}</strong> — ${esc(D.discover.owners)} ${esc(D.discover.acceptance)}</p>
+
+        <div class="explainer-box" id="explainer-box">
+          ${renderExplainerInner()}
+        </div>
+
+        <h2 style="margin-top:22px">The 0–9 IELTS Band Scale</h2>
+        <p class="small-note" style="margin-top:0">There is no pass or fail. Each skill is graded in whole or half bands (e.g. 6.5, 7.0); Band 0 means the test was not attempted.</p>
+        <div class="band-strip">
+          ${D.discover.bandScale.map(b => `
+            <div class="band-pill"><strong>${esc(b.band)}</strong><span>${esc(b.label)}</span><small>${esc(b.desc)}</small></div>
+          `).join('')}
+        </div>
+
+        <h2 style="margin-top:22px">Four real-world skills</h2>
+        <div class="grid-2" style="margin-top:10px">
+          ${D.skills.map(sk => `
+            <details class="exam-card ${sk.color}">
+              <summary>
+                <span style="display:inline-flex;align-items:center;gap:10px">${iconSvg(sk.id)} ${esc(sk.name)}</span>
+                <span class="exam-meta">${esc(sk.timing)}</span>
+              </summary>
+              <div class="exam-body">
+                <p><strong>Format:</strong> ${esc(sk.structure)}</p>
+                <p><strong>Key tip:</strong> ${esc(sk.strategy)}</p>
+              </div>
+            </details>
+          `).join('')}
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn-primary" data-act="next">Choose my IELTS track →</button>
+          <a class="btn-ghost" href="${D.meta.officialLinks.scoring}" target="_blank" rel="noopener">Official IELTS scoring ↗</a>
+        </div>
+      </section>
+    `;
+  }
+
+  // P03: Examination Selector (7 options + UKVI verification note)
+  function renderStep2Selector() {
+    const chosen = D.examReasons.find(r => r.id === state.examReasonId) || null;
+    const isAcademic = !chosen || chosen.track === 'academic';
+
+    return `
+      <section class="surface-card">
+        <span class="eyebrow">Step 2 · Examination Selector</span>
+        <h1 tabindex="-1">Why are you taking IELTS?</h1>
+        <p class="lead">Select your main goal below. We will recommend either <strong>IELTS Academic</strong> or <strong>IELTS General Training</strong>.</p>
+
+        <div class="choice-list two-col">
+          ${D.examReasons.map(r => `
+            <button type="button" class="choice-card ${state.examReasonId === r.id ? 'selected' : ''}" data-act="reason" data-id="${r.id}">
+              <strong>${esc(r.label)}</strong>
+              <span>${esc(r.sub)}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        ${chosen ? `
+          <div class="callout-box ${isAcademic ? 'success' : ''}">
+            <strong>Recommended track: ${isAcademic ? 'IELTS Academic' : 'IELTS General Training'}</strong>
+            <p style="margin:6px 0 0">${esc(chosen.summary)}</p>
+            ${!isAcademic ? '<p class="small-note"><strong>Note on Pace to IELTS:</strong> Our full practice library specialises in <strong>IELTS Academic</strong>. Listening and Speaking are identical in both versions, so you can still use our Listening and Speaking lessons and this guided start!</p>' : '<p class="small-note">Great match — Pace to IELTS is built specifically for IELTS Academic learners.</p>'}
+          </div>
+        ` : ''}
+
+        <div class="callout-box warn">
+          <strong>Important UKVI &amp; official verification note</strong>
+          <p style="margin:6px 0 0;font-size:0.9rem">If you are applying for certain UK visa routes, you may specifically need <strong>IELTS for UKVI</strong> (a Secure English Language Test taken at an approved centre). Always verify the exact test type and minimum band scores directly with your university, employer, or visa authority. <a href="${D.meta.officialLinks.ukvi}" target="_blank" rel="noopener">Official UKVI guidance ↗</a></p>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn-primary" data-act="next">${chosen ? 'Continue with ' + (isAcademic ? 'Academic' : 'General Training') + ' →' : 'Continue (IELTS Academic) →'}</button>
+        </div>
+      </section>
+    `;
+  }
+
+  // P04a: Understand the Exam (4 interactive expandable cards)
+  function renderStep3Understand() {
+    return `
+      <section class="surface-card">
+        <span class="eyebrow">Step 3 · Understand the Exam</span>
+        <h1 tabindex="-1">Inside the 4 IELTS sections</h1>
+        <p class="lead">Open any skill card to inspect official timings, question types, assessment criteria, common traps, and a worked strategy.</p>
+
+        <div class="grid-2" style="margin-top:14px">
+          ${D.skills.map((sk, idx) => `
+            <details class="exam-card ${sk.color}" ${idx === 1 ? 'open' : ''}>
+              <summary>
+                <span style="display:inline-flex;align-items:center;gap:10px">${iconSvg(sk.id)} ${esc(sk.name)}</span>
+                <span class="exam-meta">${esc(sk.timing)}</span>
+              </summary>
+              <div class="exam-body">
+                <p><strong>Timing:</strong> ${esc(sk.timingDetail)}</p>
+                <p><strong>Structure:</strong> ${esc(sk.structure)}</p>
+                <div><strong>Common question types:</strong><ul>${sk.questionTypes.map(q => '<li>' + esc(q) + '</li>').join('')}</ul></div>
+                <p><strong>How it is assessed:</strong> ${esc(sk.criteria)}</p>
+                <p><strong>Classic challenge:</strong> ${esc(sk.challenge)}</p>
+                <p><strong>Mini example:</strong> ${esc(sk.sampleQ)}</p>
+                <p><strong>Winning strategy:</strong> ${esc(sk.strategy)}</p>
+              </div>
+            </details>
+          `).join('')}
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn-primary" data-act="next">Personalise my study plan →</button>
+          <button type="button" class="btn-ghost" data-act="skip-personalize">Skip personalisation</button>
+        </div>
+      </section>
+    `;
+  }
+
+  // P04b: One-question-at-a-time Personalization Flow
+  function renderStep4Personalize() {
+    const qs = D.personalizationQuestions;
+    const q = qs[persIndex] || qs[0];
+    const currentVal = state.personalization[q.key];
+
+    let bodyHtml = '';
+    if (q.type === 'choice') {
+      bodyHtml = `
+        <div class="choice-list two-col">
+          ${q.options.map(opt => `
+            <button type="button" class="choice-card ${String(currentVal) === String(opt.value) ? 'selected' : ''}" data-act="pers-pick" data-key="${q.key}" data-val="${esc(opt.value)}">
+              <strong>${esc(opt.label)}</strong>
+              <span>${esc(opt.note)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (q.type === 'date-or-choice') {
+      bodyHtml = `
+        <div class="choice-list two-col">
+          ${q.presets.map(pr => `
+            <button type="button" class="choice-card ${state.personalization.examPreset === pr.value ? 'selected' : ''}" data-act="pers-date-preset" data-val="${pr.value}">
+              <strong>${esc(pr.label)}</strong>
+              <span>${pr.days ? 'Sets a ' + pr.days + '-day countdown target' : 'Keep your schedule flexible'}</span>
+            </button>
+          `).join('')}
+        </div>
+        <div style="margin-top:12px">
+          <label for="pers-exact-date" style="font-size:0.86rem;font-weight:700;display:block;margin-bottom:5px">Or pick your exact exam date (optional):</label>
+          <input id="pers-exact-date" type="date" value="${esc(state.personalization.examDate || '')}" style="padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;font:inherit">
+        </div>
+      `;
+    }
+
+    return `
+      <section class="surface-card">
+        <span class="eyebrow">Step 4 · Personalise · Question ${persIndex + 1} of ${qs.length}</span>
+        <h1 tabindex="-1">${esc(q.title)}</h1>
+        <p class="lead">${esc(q.sub)}</p>
+        ${bodyHtml}
+        <div class="btn-row">
+          ${persIndex > 0 ? '<button type="button" class="btn-secondary" data-act="pers-prev">← Previous</button>' : ''}
+          <button type="button" class="btn-primary" data-act="pers-next">${persIndex < qs.length - 1 ? 'Next question →' : 'Save & choose my first skill →'}</button>
+          <button type="button" class="btn-ghost" data-act="skip-personalize">Skip for now</button>
+        </div>
+      </section>
+    `;
+  }
+
+  // P05: Choose First Skill
+  function renderStep5ChooseSkill() {
+    const rec = (state.personalization && state.personalization.hardestSkill) || 'reading';
+    return `
+      <section class="surface-card">
+        <span class="eyebrow">Step 5 · Choose Your First Skill</span>
+        <h1 tabindex="-1">What feels hardest right now?</h1>
+        <p class="lead">Pick one skill to try a 2-minute guided warm-up with a worked example and instant hint feedback. You can try all four anytime.</p>
+
+        <div class="grid-2" style="margin-top:14px">
+          ${D.skills.map(sk => {
+            const isRec = sk.id === rec;
+            const done = state.skills[sk.id] && state.skills[sk.id].solved;
+            return `
+              <button type="button" class="skill-tile ${sk.color} ${isRec ? 'recommended' : ''}" data-act="pick-skill" data-skill="${sk.id}">
+                <div style="display:flex;align-items:center;justify-content:space-between;width:100%">
+                  ${iconSvg(sk.id)}
+                  ${done ? '<span class="skill-badge">✓ Completed</span>' : (isRec ? '<span class="skill-badge">Recommended for you</span>' : '')}
+                </div>
+                <strong style="font-size:1.15rem">${esc(sk.name)}</strong>
+                <span style="font-size:0.9rem;color:var(--ink)">“${esc(sk.challengeLabel)}”</span>
+                <span style="font-size:0.8rem;color:var(--purple-deep);font-weight:700">${esc(sk.timing)} · Start warm-up →</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `;
+  }
+
+  // P06: Worked Example Coach Screen
+  function renderStep6Coach() {
+    const ex = D.exercises[state.selectedSkill] || D.exercises.reading;
+    return `
+      <section class="surface-card">
+        <span class="eyebrow">Step 6 · ${esc(ex.skillName)} Coach · ${esc(ex.badge)}</span>
+        <h1 tabindex="-1">${esc(ex.coachTitle)}</h1>
+        <p class="lead">${esc(ex.coachWhy)}</p>
+
+        <div class="callout-box">
+          <div style="font-size:0.78rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--purple);margin-bottom:6px">Worked Example</div>
+          <p style="margin:0 0 8px;font-size:1.05rem;font-weight:700">${esc(ex.workedPassage)}</p>
+          <p style="margin:0 0 8px"><strong>${esc(ex.workedQuestion)}</strong> <span style="background:var(--lime);padding:2px 8px;border-radius:999px;font-weight:800">${esc(ex.workedAnswer)}</span></p>
+          <p style="margin:0;color:var(--muted)">${esc(ex.workedExplain)}</p>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn-primary" data-act="next">Try my first ${esc(ex.skillName)} question →</button>
+          <button type="button" class="btn-ghost" data-act="choose-skill">Pick a different skill</button>
+        </div>
+      </section>
+    `;
+  }
+
+  // P07–P08: Interactive Practice Exercise (All 4 skills)
+  function renderStep7Practice() {
+    const ex = D.exercises[state.selectedSkill] || D.exercises.reading;
+    exerciseSolved = false;
+    exerciseWrongOnce = false;
+
+    let stimulusHtml = '';
+    if (ex.skillId === 'reading') {
+      const passageHtml = ex.passageParts.map(p => {
+        if (!p.hl) return esc(p.text);
+        return '<span class="hl-seg hl-' + p.hl + '">' + esc(p.text) + '</span>';
+      }).join('');
+      stimulusHtml = `
+        <div class="passage-box" id="passage-box" aria-label="Reading passage">
+          ${passageHtml}
+        </div>
+      `;
+    } else if (ex.skillId === 'listening') {
+      stimulusHtml = `
+        <div class="audio-panel">
+          <div style="font-size:0.82rem;font-weight:800;color:var(--purple-deep);margin-bottom:8px">British two-voice dialogue · Listen carefully for corrections</div>
+          <div class="audio-controls">
+            <button type="button" class="btn-primary purple" style="padding:9px 16px;font-size:0.88rem" id="audio-play-btn" data-act="audio-play">▶ Play audio</button>
+            <button type="button" class="btn-secondary" style="padding:8px 13px;font-size:0.84rem" data-act="audio-replay">↺ Replay</button>
+            <button type="button" class="btn-secondary" style="padding:8px 11px;font-size:0.82rem" data-act="audio-rate" data-rate="0.85">0.85x</button>
+            <button type="button" class="btn-secondary" style="padding:8px 11px;font-size:0.82rem" data-act="audio-rate" data-rate="1">1x</button>
+            <button type="button" class="btn-secondary" style="padding:8px 11px;font-size:0.82rem" data-act="audio-rate" data-rate="1.25">1.25x</button>
+          </div>
+          <audio id="journey-audio" preload="metadata" src="${esc(ex.audioSrc)}" style="width:100%;margin-top:10px" controls></audio>
+          <div id="audio-status" class="audio-status">Press Play to hear the dialogue (transcript is hidden until you open it).</div>
+          <details class="transcript-box" id="listening-transcript">
+            <summary style="cursor:pointer;font-weight:700;color:var(--purple)">Show transcript (hidden by default)</summary>
+            <div style="margin-top:8px">
+              ${ex.transcriptLines.map(l => '<p><strong>' + esc(l.speaker) + ':</strong> “' + esc(l.text) + '”</p>').join('')}
+            </div>
+          </details>
+        </div>
+      `;
+    } else if (ex.skillId === 'writing') {
+      stimulusHtml = `
+        <div class="passage-box">
+          <div style="font-size:0.85rem;color:var(--muted);margin-bottom:6px">${esc(ex.promptContext)}</div>
+          <strong>${esc(ex.topicSentence)}</strong>
+        </div>
+      `;
+    } else if (ex.skillId === 'speaking') {
+      stimulusHtml = `
+        <div class="passage-box">
+          <strong>${esc(ex.promptContext)}</strong>
+        </div>
+      `;
+    }
+
+    return `
+      <section class="surface-card">
+        <span class="eyebrow">Step 7 · ${esc(ex.skillName)} Practice · ${esc(ex.badge)}</span>
+        <h1 tabindex="-1">Your turn — spot the proof</h1>
+
+        ${stimulusHtml}
+
+        <div class="statement-box">${esc(ex.statement)}</div>
+
+        <div class="answer-options" id="answer-options" role="group" aria-label="Answer choices">
+          ${ex.choices.map((ch, idx) => `
+            <button type="button" class="answer-btn" data-act="answer" data-idx="${idx}">
+              <span>${esc(ch)}</span>
+              <span class="ans-mark" aria-hidden="true"></span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div id="exercise-feedback" class="feedback-box" role="status" aria-live="polite" hidden></div>
+
+        ${ex.selfCheck ? `
+          <div class="callout-box" style="margin-top:14px">
+            <strong>Speaking 3-point self-check (say your own answer aloud!):</strong>
+            <div style="display:grid;gap:6px;margin-top:8px;font-size:0.9rem">
+              ${ex.selfCheck.map((c, i) => '<label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="sc-' + i + '"> ' + esc(c) + '</label>').join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <div id="exercise-forward" class="btn-row"></div>
+        <p class="small-note">One question is a warm-up — Pace to IELTS never estimates an official IELTS band score from a single question.</p>
+      </section>
+    `;
+  }
+
+  // P09: Completion & Dark Purple Plan Checklist Card + Confetti
+  function renderStep8Complete() {
+    const sk = D.skills.find(s => s.id === state.selectedSkill) || D.skills[1];
+    const ex = D.exercises[sk.id] || D.exercises.reading;
+    const evalRes = E.evaluateAdaptiveBand(state.skills[sk.id]);
+
+    return `
+      <section class="surface-card">
+        <span class="eyebrow">Step 8 · First Milestone Unlocked!</span>
+        <h1 tabindex="-1">Nice work — you spotted the IELTS trap.</h1>
+        <p class="lead">You completed your guided <strong>${esc(sk.name)}</strong> warm-up. Your progress, mistake notebook, and spaced revision schedule are now saved.</p>
+
+        <div class="plan-dark-card" aria-label="Personal skill study plan">
+          <div class="plan-dark-eyebrow">MY ${esc(sk.name.toUpperCase())} PLAN</div>
+          <h2 style="color:#fff;margin:0">Your 4-step ${esc(sk.name)} checklist</h2>
+          <ul class="plan-checklist">
+            ${sk.planSteps.map((st, idx) => `
+              <li class="${idx === 0 ? 'done' : ''}">
+                <span class="plan-check">${idx === 0 ? '✓' : (idx + 1)}</span>
+                <span>${esc(st)}</span>
+              </li>
+            `).join('')}
+          </ul>
+        </div>
+
+        <div class="callout-box">
+          <strong>Adaptive Engine Recommendation · ${esc(evalRes.label)}</strong>
+          <p style="margin:6px 0 0;font-size:0.93rem">${esc(evalRes.recommendation)}</p>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn-primary purple" data-act="dashboard">Open my dashboard &amp; roadmap →</button>
+          <a class="btn-secondary" href="${esc(ex.nextHref)}">${esc(ex.nextActionLabel)}</a>
+          <button type="button" class="btn-ghost" data-act="choose-skill">Try another skill</button>
+        </div>
+      </section>
+    `;
+  }
+
+  // P12 + P13: Personalized Student Dashboard, Visual Roadmap & 3-Tier Preview
+  function renderStep9Dashboard() {
+    const p = state.personalization || {};
+    const indicator = E.getProvisionalIndicator(state);
+    const countdown = E.getExamCountdown(state);
+    const mission = E.getTodaysMission(state);
+    const activeNode = D.roadmapNodes.find(n => n.id === selectedRoadmapId) || D.roadmapNodes[0];
+
+    const solvedCount = Object.values(state.skills).filter(s => s.solved).length;
+    const weeklyPct = Math.min(100, Math.round(((solvedCount + (p.completed ? 1 : 0)) / 5) * 100));
+
+    function nodeStatus(node) {
+      if (state.completedNodes.includes(node.id)) return 'completed';
+      if (node.id === 'discover' && state.step > 1) return 'completed';
+      if (node.id === 'first-guided' && solvedCount > 0) return 'completed';
+      if (node.id === 'diagnostic' && solvedCount > 0) return 'current';
+      if (node.id === 'first-guided' && solvedCount === 0) return 'current';
+      return 'upcoming';
+    }
+
+    return `
+      <section class="surface-card">
+        <span class="eyebrow">My IELTS Dashboard · ${state.track === 'general' ? 'General Training Track' : 'Academic Track'}</span>
+        <h1 tabindex="-1">Your personal IELTS roadmap</h1>
+        <p class="lead">Everything is saved in your browser — pick up where you left off, clear mistakes, or launch a full timed practice test.</p>
+
+        <div class="dash-metrics">
+          <div class="metric-card">
+            <div class="metric-label">Target Band</div>
+            <div class="metric-val">Band ${esc(p.targetBand || '7.0')}</div>
+            <div class="metric-sub">Goal: ${esc(cap(p.motivation || 'university'))}</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Practice Indicator</div>
+            <div class="metric-val" style="font-size:1.05rem">${esc(indicator.display)}</div>
+            <div class="metric-sub">${esc(indicator.sub)}</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Exam Countdown</div>
+            <div class="metric-val">${esc(countdown)}</div>
+            <div class="metric-sub">Daily goal: ${esc(p.dailyMinutes || 30)} min/day</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Weekly Progress</div>
+            <div class="metric-val">${weeklyPct}%</div>
+            <div class="metric-sub">${solvedCount}/4 guided skill warm-ups solved</div>
+          </div>
+        </div>
+
+        <div class="mission-card">
+          <div>
+            <div style="font-size:0.75rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--purple)">Today’s Mission</div>
+            <h2 style="margin:4px 0 4px;font-size:1.25rem">${esc(mission.title)}</h2>
+            <p style="margin:0;color:var(--muted);font-size:0.93rem">${esc(mission.detail)}</p>
+          </div>
+          <div>
+            ${mission.action === 'link'
+              ? '<a class="btn-primary purple" href="' + esc(mission.href) + '">' + esc(mission.ctaLabel) + '</a>'
+              : (mission.action === 'skill'
+                ? '<button type="button" class="btn-primary purple" data-act="pick-skill" data-skill="' + esc(mission.skillId) + '">' + esc(mission.ctaLabel) + '</button>'
+                : '<a class="btn-primary purple" href="#' + esc(mission.targetId) + '">' + esc(mission.ctaLabel) + '</a>')}
+          </div>
+        </div>
+
+        <h2 style="margin-top:24px">Interactive Learning Roadmap</h2>
+        <p class="small-note" style="margin-top:0">Select any milestone to inspect details and jump straight in.</p>
+        <div class="roadmap-track">
+          ${D.roadmapNodes.map(node => {
+            const st = nodeStatus(node);
+            const isSel = node.id === selectedRoadmapId;
+            return `
+              <button type="button" class="roadmap-node ${st} ${isSel ? 'selected' : ''}" data-act="roadmap-select" data-id="${node.id}">
+                <span class="node-status">${st === 'completed' ? '✓ Completed' : (st === 'current' ? '● Next Up' : 'Step ' + node.step)}</span>
+                <strong>${esc(node.title)}</strong>
+                <span style="font-size:0.83rem;color:var(--muted)">${esc(node.skill)} · ${esc(node.est)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="roadmap-detail" id="roadmap-detail">
+          <h3 style="margin:0 0 6px">${esc(activeNode.title)}</h3>
+          <p style="margin:0 0 12px;color:var(--muted);font-size:0.93rem">${esc(activeNode.desc)}</p>
+          ${activeNode.actionType === 'link'
+            ? '<a class="btn-primary" href="' + esc(activeNode.href) + '">' + esc(activeNode.actionLabel) + '</a>'
+            : '<button type="button" class="btn-primary" data-act="goto-step" data-step="' + activeNode.targetStep + '">' + esc(activeNode.actionLabel) + '</button>'}
+        </div>
+
+        <div class="grid-2" style="margin-top:24px">
+          <div id="dash-mistakes" class="surface-card" style="padding:18px">
+            <h2 style="font-size:1.15rem">Personal Mistake Notebook</h2>
+            ${state.mistakes.length === 0
+              ? '<p class="small-note">No mistakes logged yet — any wrong attempt during guided practice is saved here with its trap explanation.</p>'
+              : '<div style="display:grid;gap:10px;margin-top:10px">' + state.mistakes.slice(0, 5).map(m => `
+                  <div class="list-item-card">
+                    <div>
+                      <strong style="font-size:0.9rem">${esc(cap(m.skill))} · ${esc(m.tag)}</strong>
+                      <div style="font-size:0.82rem;color:var(--muted)">${esc(m.tip)}</div>
+                    </div>
+                    ${m.resolved
+                      ? '<span style="font-size:0.8rem;font-weight:700;color:var(--green)">✓ Reviewed</span>'
+                      : '<button type="button" class="pill-btn" data-act="resolve-mistake" data-id="' + esc(m.id) + '">Mark reviewed</button>'}
+                  </div>
+                `).join('') + '</div>'}
+          </div>
+
+          <div class="surface-card" style="padding:18px">
+            <h2 style="font-size:1.15rem">Spaced Revision Schedule</h2>
+            <p class="small-note" style="margin-top:0">Intervals: 1, 3, 7, 14, and 30 days.</p>
+            ${state.revisionQueue.length === 0
+              ? '<p class="small-note">Complete your first guided question to populate your spaced revision queue.</p>'
+              : '<div style="display:grid;gap:10px;margin-top:10px">' + state.revisionQueue.slice(0, 5).map(r => `
+                  <div class="list-item-card">
+                    <div>
+                      <strong style="font-size:0.9rem">${esc(cap(r.skill))} · ${esc(r.topic)}</strong>
+                      <div style="font-size:0.82rem;color:var(--muted)">Next review in ${r.intervalDays} day${r.intervalDays === 1 ? '' : 's'}</div>
+                    </div>
+                    <button type="button" class="pill-btn" data-act="advance-rev" data-id="${esc(r.id)}">Done →</button>
+                  </div>
+                `).join('') + '</div>'}
+          </div>
+        </div>
+
+        <details style="margin-top:26px" class="surface-card" id="tiers-preview">
+          <summary style="cursor:pointer;font-weight:800;font-size:1.05rem">Future Plan Tiers (Preview Only · SAR 0 · No Payments Enabled)</summary>
+          <p class="small-note">All current Pace to IELTS practice tests, diagnostics, and guided lessons are 100% free. The tiers below are an early concept preview only — no checkout or billing exists.</p>
+          <div class="grid-3" style="margin-top:14px">
+            ${D.tiersPreview.map(t => `
+              <div class="tier-card ${t.highlight ? 'highlight' : ''}">
+                <span class="tier-badge">${esc(t.badge)}</span>
+                <h3>${esc(t.name)}</h3>
+                <p style="margin:0;font-size:0.86rem;color:var(--muted)">${esc(t.note)}</p>
+                <ul>${t.features.map(f => '<li>' + esc(f) + '</li>').join('')}</ul>
+              </div>
+            `).join('')}
+          </div>
+        </details>
+
+        <div class="btn-row">
+          <button type="button" class="btn-secondary" data-act="choose-skill">Practise another skill</button>
+          <button type="button" class="btn-ghost" data-act="goto-step" data-step="4">Edit study preferences</button>
+        </div>
+      </section>
+    `;
+  }
+
+  // =========================================================================
+  // MAIN RENDER DISPATCH
+  // =========================================================================
+  function render() {
+    stopMedia();
+    renderStepDots();
+
+    let html = '';
+    switch (state.step) {
+      case 0: html = renderHero(); break;
+      case 1: html = renderStep1Discover(); break;
+      case 2: html = renderStep2Selector(); break;
+      case 3: html = renderStep3Understand(); break;
+      case 4: html = renderStep4Personalize(); break;
+      case 5: html = renderStep5ChooseSkill(); break;
+      case 6: html = renderStep6Coach(); break;
+      case 7: html = renderStep7Practice(); break;
+      case 8: html = renderStep8Complete(); break;
+      case 9: html = renderStep9Dashboard(); break;
+      default: state.step = 0; html = renderHero();
+    }
+
+    screenEl.innerHTML = html;
+    if (state.step === 8) launchConfetti();
+
+    const h1 = screenEl.querySelector('h1');
+    if (h1) {
+      h1.setAttribute('tabindex', '-1');
+      h1.focus({ preventScroll: true });
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    E.save(state);
+  }
+
+  // =========================================================================
+  // INTERACTION HANDLERS
+  // =========================================================================
+
+  function refreshExplainer() {
+    const box = $('explainer-box');
+    if (box) box.innerHTML = renderExplainerInner();
+  }
+
+  function startExplainerTimer() {
+    if (expTimer) clearInterval(expTimer);
+    expPlaying = true;
+    expTimer = setInterval(() => {
+      expProgress += 1;
+      const sc = D.discover.explainerScenes[expSceneIdx];
+      const limit = Math.max(4, Math.round((sc ? sc.duration : 10) / expSpeed));
+      if (expProgress >= limit) {
+        expProgress = 0;
+        if (expSceneIdx < D.discover.explainerScenes.length - 1) {
+          expSceneIdx += 1;
+        } else {
+          expPlaying = false;
+          state.explainerCompleted = true;
+          clearInterval(expTimer);
+          expTimer = null;
+        }
+        refreshExplainer();
+      }
+    }, 1000);
+    refreshExplainer();
+  }
+
+  function handleAnswer(btn, idx) {
+    if (exerciseSolved) return;
+    const ex = D.exercises[state.selectedSkill] || D.exercises.reading;
+    const ok = idx === ex.correctIndex;
+    const fb = $('exercise-feedback');
+    const opts = $('answer-options');
+
+    E.recordAttempt(state, {
+      skillId: ex.skillId,
+      isCorrect: ok,
+      question: ex.statement,
+      chosen: ex.choices[idx],
+      tag: ex.mistakeTag,
+      tip: ok ? ex.successProof : (ex.hints[idx] || ex.coachWhy)
+    });
+
+    if (!ok) {
+      exerciseWrongOnce = true;
+      btn.classList.add('wrong');
+      const mark = btn.querySelector('.ans-mark');
+      if (mark) mark.textContent = '✕';
+      // Dynamic evidence underlines for Reading (yellow + purple)
+      const pBox = $('passage-box');
+      if (pBox) pBox.classList.add('show-highlights');
+
+      fb.hidden = false;
+      fb.className = 'feedback-box hint';
+      fb.innerHTML = '<strong>Not quite — take another look!</strong>' + esc(ex.hints[idx] || 'Check the exact wording carefully and try again.');
+      return;
+    }
+
+    exerciseSolved = true;
+    btn.classList.add('correct');
+    const mark = btn.querySelector('.ans-mark');
+    if (mark) mark.textContent = '✓';
+    if (opts) {
+      opts.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    }
+    const pBox = $('passage-box');
+    if (pBox) pBox.classList.add('show-highlights');
+
+    fb.hidden = false;
+    fb.className = 'feedback-box ok';
+    fb.innerHTML = '<strong>✓ ' + esc(ex.successTitle) + '</strong>' + esc(ex.successProof);
+
+    const fwd = $('exercise-forward');
+    if (fwd) {
+      fwd.innerHTML = '<button type="button" class="btn-primary purple" data-act="complete">See my next step →</button>';
+    }
+  }
+
+  function playListeningSample(rate) {
+    const ex = D.exercises.listening;
+    const audioEl = $('journey-audio');
+    const statusEl = $('audio-status');
+    const setStatus = (t) => { if (statusEl) statusEl.textContent = t; };
+
+    function fallbackSpeech() {
+      if (!window.speechSynthesis) {
+        setStatus('Audio unavailable in this browser — open the transcript below.');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(ex.fallbackSpeech);
+      u.lang = 'en-GB';
+      u.rate = rate || 0.95;
+      u.onstart = () => setStatus('Playing via browser en-GB speech fallback…');
+      u.onend = () => setStatus('Finished. Replay anytime or open the transcript.');
+      u.onerror = () => setStatus('Audio unavailable — open the transcript below.');
+      window.speechSynthesis.speak(u);
+    }
+
+    if (!audioEl) return fallbackSpeech();
+    activeAudio = audioEl;
+    if (rate) audioEl.playbackRate = rate;
+    audioEl.play().then(() => {
+      setStatus('Playing British two-voice dialogue (' + audioEl.playbackRate + 'x)…');
+    }).catch(() => {
+      fallbackSpeech();
+    });
+  }
+
+  // Event delegation on #screen
+  screenEl.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+
+    switch (act) {
+      case 'start':
+        state.step = 1;
+        E.markNodeComplete(state, 'discover');
+        render();
+        break;
+      case 'next':
+        if (state.step === 1) E.markNodeComplete(state, 'discover');
+        state.step = Math.min(9, state.step + 1);
+        render();
+        break;
+      case 'complete':
+        state.step = 8;
+        render();
+        break;
+      case 'dashboard':
+        state.step = 9;
+        render();
+        break;
+      case 'goto-step':
+        state.step = Number(btn.dataset.step) || 0;
+        render();
+        break;
+      case 'choose-skill':
+        state.step = 5;
+        render();
+        break;
+      case 'reason': {
+        const r = D.examReasons.find(x => x.id === btn.dataset.id);
+        if (r) {
+          state.examReasonId = r.id;
+          state.track = r.track;
+          E.save(state);
+          render();
+        }
+        break;
+      }
+      case 'pers-pick': {
+        const key = btn.dataset.key;
+        const val = key === 'dailyMinutes' ? Number(btn.dataset.val) : btn.dataset.val;
+        state.personalization[key] = val;
+        if (key === 'hardestSkill') state.selectedSkill = val;
+        E.save(state);
+        if (persIndex < D.personalizationQuestions.length - 1) {
+          persIndex += 1;
+        } else {
+          state.personalization.completed = true;
+          E.markNodeComplete(state, 'personalize');
+          state.step = 5;
+        }
+        render();
+        break;
+      }
+      case 'pers-date-preset':
+        state.personalization.examPreset = btn.dataset.val;
+        state.personalization.examDate = null;
+        E.save(state);
+        render();
+        break;
+      case 'pers-prev':
+        persIndex = Math.max(0, persIndex - 1);
+        render();
+        break;
+      case 'pers-next': {
+        const dateInp = $('pers-exact-date');
+        if (dateInp && dateInp.value) state.personalization.examDate = dateInp.value;
+        if (persIndex < D.personalizationQuestions.length - 1) {
+          persIndex += 1;
+        } else {
+          state.personalization.completed = true;
+          E.markNodeComplete(state, 'personalize');
+          state.step = 5;
+        }
+        render();
+        break;
+      }
+      case 'skip-personalize':
+        state.step = 5;
+        render();
+        break;
+      case 'pick-skill':
+        state.selectedSkill = btn.dataset.skill || 'reading';
+        state.step = 6;
+        render();
+        break;
+      case 'answer':
+        handleAnswer(btn, Number(btn.dataset.idx));
+        break;
+      case 'audio-play':
+        playListeningSample();
+        break;
+      case 'audio-replay': {
+        const a = $('journey-audio');
+        if (a) a.currentTime = 0;
+        playListeningSample();
+        break;
+      }
+      case 'audio-rate':
+        playListeningSample(Number(btn.dataset.rate) || 1);
+        break;
+      case 'exp-toggle':
+        if (expPlaying) {
+          if (expTimer) clearInterval(expTimer);
+          expTimer = null; expPlaying = false; refreshExplainer();
+        } else {
+          startExplainerTimer();
+        }
+        break;
+      case 'exp-replay':
+        expSceneIdx = 0; expProgress = 0; startExplainerTimer();
+        break;
+      case 'exp-next':
+        expSceneIdx = (expSceneIdx + 1) % D.discover.explainerScenes.length;
+        expProgress = 0; refreshExplainer();
+        break;
+      case 'exp-captions':
+        expCaptions = !expCaptions; refreshExplainer();
+        break;
+      case 'exp-transcript':
+        expTranscript = !expTranscript; refreshExplainer();
+        break;
+      case 'exp-speed':
+        expSpeed = Number(btn.dataset.sp) || 1; refreshExplainer();
+        break;
+      case 'exp-cp': {
+        const sc = D.discover.explainerScenes.find(s => s.id === btn.dataset.scene);
+        if (sc && sc.checkpoint) {
+          const idx = Number(btn.dataset.idx);
+          expCpResult[sc.id] = { chosen: idx, ok: idx === sc.checkpoint.correct };
+          refreshExplainer();
+        }
+        break;
+      }
+      case 'roadmap-select':
+        selectedRoadmapId = btn.dataset.id;
+        render();
+        break;
+      case 'resolve-mistake':
+        E.resolveMistake(state, btn.dataset.id);
+        render();
+        break;
+      case 'advance-rev':
+        E.advanceRevision(state, btn.dataset.id);
+        render();
+        break;
+    }
+  });
+
+  screenEl.addEventListener('input', (ev) => {
+    if (ev.target && ev.target.id === 'exp-scrub') {
+      expSceneIdx = Number(ev.target.value) || 0;
+      expProgress = 0;
+      refreshExplainer();
+    }
+  });
+
+  // Top controls
+  $('back').addEventListener('click', () => {
+    if (state.step === 4 && persIndex > 0) {
+      persIndex -= 1;
+      render();
+      return;
+    }
+    state.step = Math.max(0, state.step - 1);
+    render();
+  });
+
+  $('reset').addEventListener('click', () => {
+    state = E.reset();
+    persIndex = 0;
+    expSceneIdx = 0;
+    expCpResult = {};
+    render();
+  });
+
+  $('open-dashboard-btn').addEventListener('click', () => {
+    state.step = 9;
+    render();
+  });
+
+  // =========================================================================
+  // "ASK MR HISHAM" RULES-BASED COACH DRAWER (P12)
+  // =========================================================================
+  const coachDrawer = $('coach-drawer');
+  const coachBackdrop = $('coach-backdrop');
+  const coachMsgs = $('coach-messages');
+  const coachForm = $('coach-form');
+  const coachInput = $('coach-input');
+
+  function initCoach() {
+    if (!coachMsgs) return;
+    coachMsgs.innerHTML = `
+      <div class="coach-msg bot">
+        <strong>Welcome!</strong> Ask a quick IELTS question or tap a topic below.
+      </div>
+      <div class="coach-chips">
+        ${D.coachQA.map(q => '<button type="button" class="coach-chip" data-coach-id="' + q.id + '">' + esc(q.prompt) + '</button>').join('')}
+      </div>
+    `;
+  }
+
+  function appendCoachMsg(role, text) {
+    const div = document.createElement('div');
+    div.className = 'coach-msg ' + role;
+    div.textContent = text.replace(/[*]/g, '');
+    coachMsgs.appendChild(div);
+    coachMsgs.scrollTop = coachMsgs.scrollHeight;
+  }
+
+  function openCoach() {
+    if (!coachMsgs.children.length) initCoach();
+    coachBackdrop.hidden = false;
+    coachDrawer.hidden = false;
+    coachInput.focus();
+  }
+
+  function closeCoach() {
+    coachBackdrop.hidden = true;
+    coachDrawer.hidden = true;
+  }
+
+  $('open-coach-btn').addEventListener('click', openCoach);
+  $('close-coach-btn').addEventListener('click', closeCoach);
+  coachBackdrop.addEventListener('click', closeCoach);
+
+  coachMsgs.addEventListener('click', (ev) => {
+    const chip = ev.target.closest('button[data-coach-id]');
+    if (!chip) return;
+    const item = D.coachQA.find(q => q.id === chip.dataset.coachId);
+    if (!item) return;
+    appendCoachMsg('user', item.prompt);
+    appendCoachMsg('bot', item.answer);
+  });
+
+  coachForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const q = coachInput.value.trim();
+    if (!q) return;
+    coachInput.value = '';
+    appendCoachMsg('user', q);
+    appendCoachMsg('bot', E.matchCoachAnswer(q, D.coachQA));
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && !coachDrawer.hidden) closeCoach();
+  });
+
+  // Initial render (respect ?view=dashboard deep link if present)
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'dashboard') state.step = 9;
+  } catch (_) {}
+
+  render();
 })();
