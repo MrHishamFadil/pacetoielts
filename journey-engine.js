@@ -317,10 +317,11 @@
     return evalRes;
   }
 
-  function recordSpacedReviewPass(state, skillId, nowMs, customConfig) {
+  function recordGradedReview(state, skillId, passed, nowMs, customConfig) {
     const cfg = { ...MASTERY_CONFIG, ...(customConfig || {}) };
     const s = state.skills[skillId];
     if (!s || !s.firstAttemptAt) return { accepted: false, reason: 'no-prior-attempt' };
+    if (!passed) return { accepted: false, reason: 'not-passed', evalRes: evaluateAdaptiveBand(s, state.track, cfg) };
     const ts = typeof nowMs === 'number' ? nowMs : Date.now();
     const firstMs = Date.parse(s.firstAttemptAt);
     const gapDays = (ts - firstMs) / (1000 * 60 * 60 * 24);
@@ -333,6 +334,10 @@
     s.masteryLevel = evalRes.tier;
     safeWrite(state);
     return { accepted: true, evalRes };
+  }
+
+  function recordSpacedReviewPass(state, skillId, nowMs, customConfig) {
+    return recordGradedReview(state, skillId, true, nowMs, customConfig);
   }
 
   function scheduleRevision(state, skillId, topic, stageIndex, nowMs) {
@@ -355,6 +360,7 @@
     }
   }
 
+  // Reminder-only dismissal: advances the next reminder date but NEVER promotes mastery.
   function advanceRevision(state, revId, nowMs) {
     const item = state.revisionQueue.find(r => r.id === revId);
     if (!item) return;
@@ -362,8 +368,6 @@
     item.stageIndex = nextIdx;
     item.intervalDays = REVISION_INTERVALS_DAYS[nextIdx];
     item.nextReviewAt = addDaysIso(item.intervalDays, nowMs);
-    // If enough time has passed since first attempt, also qualify spaced review
-    recordSpacedReviewPass(state, item.skill, nowMs);
     safeWrite(state);
   }
 
@@ -502,6 +506,7 @@
     reset: resetState,
     evaluateAdaptiveBand,
     recordAttempt,
+    recordGradedReview,
     recordSpacedReviewPass,
     scheduleRevision,
     advanceRevision,

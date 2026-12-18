@@ -161,8 +161,22 @@ def main():
         page.route("https://www.gstatic.com/firebasejs/**", lambda route: route.abort())
         page.goto(f"{BASE}/journey.html", wait_until="domcontentloaded")
 
-        # Sign in as Learner A via auth.js 'iyp-auth' event, select General Training, solve Reading
-        page.evaluate("document.dispatchEvent(new CustomEvent('iyp-auth', { detail: { uid: 'uid-A' } }))")
+        # Sign in as Learner A via auth.js 'iyp-auth' event (with displayName), verify Personal Practice section
+        page.evaluate("document.dispatchEvent(new CustomEvent('iyp-auth', { detail: { uid: 'uid-A', name: 'Sample Learner', email: 'student@example.invalid' } }))")
+        page.wait_for_selector("#personal-practice-section")
+        pp_txt = page.inner_text("#personal-practice-section")
+        check("personal-practice-signed-in",
+              "Welcome back, Sample" in pp_txt and "my personal practice" in pp_txt.lower() and "listening.html" in page.inner_html("#personal-practice-section"))
+
+        # Learner A sends Coach message AND leaves an unsent draft in #coach-input
+        page.click("#open-coach-btn")
+        page.fill("#coach-input", "LearnerA unique question about False vs Not Given")
+        page.click("#coach-form button[type='submit']")
+        check("coach-drawer", "contradiction test" in page.inner_text("#coach-messages").lower())
+        page.fill("#coach-input", "Learner A private unsent draft note")
+
+        # Learner A switches to General Training, solves Reading, opens Dashboard
+        page.click("#close-coach-btn")
         page.click("button[data-act='start']")
         page.click("button[data-act='next']")
         page.click("button[data-act='reason'][data-id='migration']")
@@ -176,40 +190,42 @@ def main():
         page.click("button[data-act='dashboard']")
         page.wait_for_selector(".roadmap-track")
         gt_body = page.inner_text("#screen")
-        gt_hrefs = page.evaluate("Array.from(document.querySelectorAll('#screen a[href]')).map(a => a.getAttribute('href'))")
-        check("gt-track-fidelity-dashboard",
-              "general training track" in gt_body.lower() and "diagnostic.html" not in gt_hrefs and "reading.html" not in gt_hrefs and "SAR 0" not in gt_body,
-              f"gt_hrefs={gt_hrefs}")
-        check("tiers-hidden-by-default", page.locator("#tiers-preview").count() == 0)
+        # Verify ZERO links in header, main, OR footer point to diagnostic.html when GT is active
+        all_gt_hrefs = page.evaluate("Array.from(document.querySelectorAll('a[href]')).map(a => a.getAttribute('href'))")
+        check("gt-track-zero-diagnostic-links-anywhere",
+              "general training track" in gt_body.lower() and "diagnostic.html" not in all_gt_hrefs and "SAR 0" not in gt_body,
+              f"diagnosticInDoc={'diagnostic.html' in all_gt_hrefs}")
+        check("tiers-removed-by-default", page.locator("#tiers-preview").count() == 0)
 
-        # Sign out -> Learner B -> Verify clean Academic state (no GT or mistakes from A)
+        # Sign out -> Verify Personal Practice is wiped and Coach text/draft cleared
         page.evaluate("document.dispatchEvent(new CustomEvent('iyp-auth', { detail: null }))")
-        page.evaluate("document.dispatchEvent(new CustomEvent('iyp-auth', { detail: { uid: 'uid-B' } }))")
+        check("signout-wipes-personal-practice", page.locator("#personal-practice-section").count() == 0)
+
+        # Sign in as Learner B -> Verify clean Academic state, ZERO Coach leakage (sent OR unsent)
+        page.evaluate("document.dispatchEvent(new CustomEvent('iyp-auth', { detail: { uid: 'uid-B', name: 'Other Student', email: 'other@example.invalid' } }))")
         page.click("#open-dashboard-btn")
         b_body = page.inner_text("#screen")
         check("account-isolation-learner-B-clean",
               "academic track" in b_body.lower() and "no mistakes logged yet" in b_body.lower())
+        page.click("#open-coach-btn")
+        b_coach_msgs = page.inner_text("#coach-messages")
+        b_coach_val = page.input_value("#coach-input")
+        check("coach-zero-leakage-sent-and-unsent",
+              "LearnerA unique question" not in b_coach_msgs and "contradiction test" not in b_coach_msgs.lower() and b_coach_val == "",
+              f"unsent='{b_coach_val}'")
+        page.click("#close-coach-btn")
 
         # Sign back in as Learner A -> Restores GT Track & Mistake Notebook
-        page.evaluate("document.dispatchEvent(new CustomEvent('iyp-auth', { detail: { uid: 'uid-A' } }))")
+        page.evaluate("document.dispatchEvent(new CustomEvent('iyp-auth', { detail: { uid: 'uid-A', name: 'Sample Learner', email: 'student@example.invalid' } }))")
         page.click("#open-dashboard-btn")
         a_restored = page.inner_text("#screen")
         check("account-isolation-learner-A-restored",
               "general training track" in a_restored.lower() and "qualifier / day mismatch" in a_restored.lower())
         page.screenshot(path=os.path.join(args.shots_dir, "dashboard-roadmap-1440.png"), full_page=True)
 
-        # Coach drawer
-        page.click("#open-coach-btn")
-        page.fill("#coach-input", "False vs Not Given")
-        page.click("#coach-form button[type='submit']")
-        check("coach-drawer", "contradiction test" in page.inner_text("#coach-messages").lower())
-        page.click("#close-coach-btn")
-
-        # Private tier preview gated behind ?preview=tiers
+        # Option A: ?preview=tiers must NOT render #tiers-preview in Phase 1
         page.goto(f"{BASE}/journey.html?view=dashboard&preview=tiers", wait_until="domcontentloaded")
-        page.wait_for_selector("#tiers-preview")
-        tiers_txt = page.inner_text("#tiers-preview")
-        check("private-tiers-preview-gated", "Private Concept Preview" in tiers_txt and "SAR 0" not in tiers_txt)
+        check("option-a-tiers-preview-removed", page.locator("#tiers-preview").count() == 0)
         check("desktop-zero-pageerrors", len(d_errs) == 0, str(d_errs))
         ctx.close()
 

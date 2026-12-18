@@ -186,11 +186,49 @@ test('track fidelity: GT learner never receives Academic-only mission or roadmap
   assert.ok(D.exercises.writing.nextHrefGeneral.startsWith('https://ielts.org/'), 'GT Writing next link must point to official IELTS GT resource');
 });
 
-// 4. Clean student copy: zero "SAR 0" across journey files
+// 4. Reminder dismissal vs graded follow-up review (Codex finding #2)
+test('mastery: reminder dismissal (advanceRevision) NEVER promotes review-pending to mastered; graded pass DOES', () => {
+  const { E } = loadJourneyEnv();
+  const s = E.setActiveUser('m-rev-gate');
+  const t0 = Date.UTC(2026, 11, 18, 12, 0, 0);
+
+  E.recordAttempt(s, { skillId: 'reading', questionId: 'q1', isCorrect: true, question: 'Q1', chosen: 'A', nowMs: t0 });
+  E.recordAttempt(s, { skillId: 'reading', questionId: 'q2', isCorrect: true, question: 'Q2', chosen: 'B', nowMs: t0 + 1000 });
+  const r3 = E.recordAttempt(s, { skillId: 'reading', questionId: 'q3', isCorrect: true, question: 'Q3', chosen: 'C', nowMs: t0 + 2000 });
+  assert.equal(r3.tier, 'review-pending');
+
+  // Clicking "Mark reminder seen" (advanceRevision) 25 hours later must NOT promote mastery
+  const revId = s.revisionQueue[0].id;
+  E.advanceRevision(s, revId, t0 + 25 * 3600 * 1000);
+  assert.equal(s.skills.reading.passedSpacedReview, false, 'Reminder dismissal must not mark spaced review passed');
+  assert.equal(E.evaluateAdaptiveBand(s.skills.reading, 'academic').tier, 'review-pending');
+
+  // Failing a graded review 25 hours later must NOT promote mastery
+  const failedRev = E.recordGradedReview(s, 'reading', false, t0 + 25 * 3600 * 1000);
+  assert.equal(failedRev.accepted, false);
+  assert.equal(E.evaluateAdaptiveBand(s.skills.reading, 'academic').tier, 'review-pending');
+
+  // Passing a graded review 25 hours later DOES promote to Mastered
+  const passedRev = E.recordGradedReview(s, 'reading', true, t0 + 25 * 3600 * 1000);
+  assert.equal(passedRev.accepted, true);
+  assert.equal(passedRev.evalRes.tier, 'mastered');
+  assert.equal(passedRev.evalRes.label, 'Mastered');
+});
+
+// 5. Option A: tiersPreview removed for Phase 1
+test('phase-1 scope: tiersPreview removed from journey-data.js', () => {
+  const { D } = loadJourneyEnv();
+  assert.equal(D.tiersPreview, undefined);
+});
+
+// 6. Clean student copy: zero "SAR 0" across journey files (with regex self-check)
 test('copy hygiene: zero "SAR 0" in journey HTML/JS files', () => {
-  for (const f of ['journey.html', 'journey-data.js', 'journey-engine.js', 'journey.js']) {
+  const sarRegex = /SAR\s*0/i;
+  assert.equal(sarRegex.test('SAR 0'), true, 'Regex self-check must match "SAR 0"');
+  assert.equal(sarRegex.test('SAR0'), true, 'Regex self-check must match "SAR0"');
+  for (const f of ['journey.html', 'journey-data.js', 'journey-engine.js', 'journey.js', 'journey-student.js']) {
     const src = fs.readFileSync(path.join(root, f), 'utf8');
-    assert.equal(/SARs*0/i.test(src), false, 'Found "SAR 0" in ' + f);
+    assert.equal(sarRegex.test(src), false, 'Found "SAR 0" in ' + f);
   }
 });
 

@@ -3,7 +3,7 @@
  *  1. Account-isolated storage via auth.js 'iyp-auth' event + setActiveUser(uid|null)
  *  2. Honest mastery labels ("Warm-up complete" vs multi-question + spaced-review "Mastered")
  *  3. Strict General Training vs Academic track fidelity across every screen
- *  4. Zero "SAR 0" in student copy; 3-tier preview strictly gated behind ?preview=tiers
+ *  4. Clean student copy (no pricing/currency strings); tier preview removed for Phase 1
  */
 (function () {
   'use strict';
@@ -51,11 +51,170 @@
 
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 
-  function isPrivateTiersPreview() {
+  const personalMountEl = $('personal-practice-mount');
+  let activeUserProfile = (window.IYP_USER && window.IYP_USER.uid) ? { ...window.IYP_USER } : null;
+  let studentData = { loaded: false, assignments: [], attempts: [], scores: {} };
+  let coachHistory = [];
+
+  function syncTrackChrome() {
+    const isGT = state.track === 'general';
+    const gtSamplesUrl = D.meta.officialLinks.testFormat;
+    const gtGuideUrl = D.meta.officialLinks.generalTraining;
+
+    document.querySelectorAll('[data-track-link="diagnostic"]').forEach(a => {
+      if (isGT) {
+        a.setAttribute('href', gtSamplesUrl);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener');
+        a.textContent = 'GT Official Samples ↗';
+      } else {
+        a.setAttribute('href', 'diagnostic.html');
+        a.removeAttribute('target');
+        a.removeAttribute('rel');
+        a.textContent = a.dataset.academicLabel || 'Diagnostic';
+      }
+    });
+
+    document.querySelectorAll('[data-track-link="practice"]').forEach(a => {
+      if (isGT) {
+        a.setAttribute('href', 'listening.html');
+        a.textContent = 'Listening & Speaking';
+      } else {
+        a.setAttribute('href', 'reading.html');
+        a.textContent = a.dataset.academicLabel || 'Practice';
+      }
+    });
+
+    document.querySelectorAll('[data-track-link="feedback"]').forEach(a => {
+      if (isGT) {
+        a.setAttribute('href', gtGuideUrl);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener');
+        a.textContent = 'General Training Guide ↗';
+      } else {
+        a.setAttribute('href', 'how-marking-works.html');
+        a.removeAttribute('target');
+        a.removeAttribute('rel');
+        a.textContent = a.dataset.academicLabel || 'Tutor feedback';
+      }
+    });
+  }
+
+  function clearCoachState() {
+    coachHistory = [];
+    if (coachMsgs) coachMsgs.innerHTML = '';
+    if (coachInput) coachInput.value = '';
+    closeCoach();
+  }
+
+  function formatShortDate(iso) {
+    if (!iso) return '';
     try {
-      return new URLSearchParams(window.location.search).get('preview') === 'tiers';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     } catch (_) {
-      return false;
+      return '';
+    }
+  }
+
+  function renderPersonalPractice() {
+    if (!personalMountEl) return;
+    if (!activeUserProfile || !activeUserProfile.uid) {
+      personalMountEl.hidden = true;
+      personalMountEl.innerHTML = '';
+      return;
+    }
+
+    const isGT = state.track === 'general';
+    const rawName = String(activeUserProfile.name || '').trim();
+    const firstName = rawName ? rawName.split(/\s+/)[0] : '';
+    const greeting = firstName ? ('Welcome back, ' + firstName) : 'Welcome back';
+
+    const pendingAsg = (studentData.assignments || []).filter(a => !a.done).slice(0, 4);
+    const latestAtt = (studentData.attempts || [])[0] || null;
+    const scoreKeys = Object.keys(studentData.scores || {});
+    const latestScoreObj = !latestAtt && scoreKeys.length ? studentData.scores[scoreKeys[0]] : null;
+
+    const packItems = isGT ? [
+      { title: '1. Listening Precision Drill', sub: 'Same format in GT & Academic · distractors & spelling', href: 'listening.html', ext: false },
+      { title: '2. Speaking Part 3 Reasoning', sub: 'Same format in GT & Academic · extended answers', href: 'speaking.html', ext: false },
+      { title: '3. Official GT Reading Samples ↗', sub: 'Everyday & workplace texts on IELTS.org', href: D.meta.officialLinks.testFormat, ext: true },
+      { title: '4. Official GT Writing Letters ↗', sub: 'Formal, semi-formal & informal letters', href: D.meta.officialLinks.generalTraining, ext: true }
+    ] : [
+      { title: '1. Listening Precision Drill', sub: 'Build on high Listening accuracy · distractors & spelling', href: 'listening.html', ext: false },
+      { title: '2. Academic Reading TFNG & Headings', sub: 'Evidence checks under 20-min passage pacing', href: 'reading.html', ext: false },
+      { title: '3. Task 2 Argument & Policy Writing', sub: 'Claim → Reason → Concrete Example body paragraphs', href: 'writing.html', ext: false },
+      { title: '4. Speaking Part 3 Extended Reasoning', sub: 'Structured opinion, nuance & comparison', href: 'speaking.html', ext: false }
+    ];
+
+    personalMountEl.hidden = false;
+    personalMountEl.innerHTML = `
+      <section class="personal-practice-card" id="personal-practice-section" aria-label="My Personal Practice">
+        <div class="pp-top">
+          <div>
+            <span class="pp-badge">My Personal Practice · ${isGT ? 'General Training' : 'Academic IELTS'}</span>
+            <h2 style="margin:6px 0 2px">${esc(greeting)}</h2>
+            <p style="margin:0;font-size:0.9rem;opacity:0.9">Your signed-in practice hub — assigned tasks, recent scores, and today’s recommended session.</p>
+          </div>
+          <a class="pill-btn" href="dashboard.html" style="color:var(--ink)">Full progress tracker →</a>
+        </div>
+
+        <div class="pp-grid">
+          <div class="pp-panel">
+            <h3 style="margin:0;font-size:1rem">Assigned Tutor Practice</h3>
+            ${pendingAsg.length > 0
+              ? '<ul class="pp-list">' + pendingAsg.map(a => `
+                  <li>
+                    <div>
+                      <strong>${esc(a.title)}</strong>
+                      ${a.due ? '<div style="font-size:0.78rem;opacity:0.8">Due ' + esc(formatShortDate(a.due)) + '</div>' : ''}
+                    </div>
+                    <a href="${esc(a.href)}" style="font-weight:700">Open →</a>
+                  </li>
+                `).join('') + '</ul>'
+              : '<p style="margin:8px 0 0;font-size:0.88rem;opacity:0.9">Check <a href="homework.html">My Homework</a> or <a href="lessons.html">Tutor Lessons</a> for any new assignments from Mr Hisham.</p>'}
+          </div>
+
+          <div class="pp-panel">
+            <h3 style="margin:0;font-size:1rem">Recent Score &amp; Momentum</h3>
+            ${latestAtt
+              ? `<p style="margin:8px 0 0;font-size:0.92rem">Latest checked practice: <strong>${esc(latestAtt.section)} — ${latestAtt.score}/${latestAtt.max} (${latestAtt.pct}%)</strong>${latestAtt.date ? ' on ' + esc(formatShortDate(latestAtt.date)) : ''}.</p>
+                 <p style="margin:6px 0 0;font-size:0.84rem;opacity:0.88">Keep your momentum going with today’s focused 4-step session below.</p>`
+              : (latestScoreObj
+                ? `<p style="margin:8px 0 0;font-size:0.92rem">Latest saved score: <strong>${esc(latestScoreObj.title || scoreKeys[0])} — ${latestScoreObj.score}/${latestScoreObj.total}</strong>.</p>`
+                : '<p style="margin:8px 0 0;font-size:0.88rem;opacity:0.9">No checked scores synced yet — complete a timed section or open <a href="dashboard.html">My progress</a> to view your full history.</p>')}
+          </div>
+        </div>
+
+        <h3 style="margin:16px 0 0;font-size:0.98rem">Today’s Tutor-Recommended Practice</h3>
+        <div class="pp-pack">
+          ${packItems.map(it => `
+            <a class="pp-step-link" href="${esc(it.href)}" ${it.ext ? 'target="_blank" rel="noopener"' : ''}>
+              <strong>${esc(it.title)}</strong>
+              <span>${esc(it.sub)}</span>
+            </a>
+          `).join('')}
+        </div>
+        <p class="pp-tip"><strong>Study tip:</strong> Do each section in one sitting, and check your answers once at the end.</p>
+      </section>
+    `;
+  }
+
+  function loadPersonalPracticeData(profile) {
+    if (!profile || !profile.uid) {
+      studentData = { loaded: false, assignments: [], attempts: [], scores: {} };
+      renderPersonalPractice();
+      return;
+    }
+    const targetUid = profile.uid;
+    renderPersonalPractice();
+    if (typeof window.PTI_LOAD_STUDENT_PRACTICE === 'function') {
+      window.PTI_LOAD_STUDENT_PRACTICE(profile).then((res) => {
+        if (!activeUserProfile || activeUserProfile.uid !== targetUid) return;
+        studentData = { loaded: true, ...(res || { assignments: [], attempts: [], scores: {} }) };
+        renderPersonalPractice();
+      }).catch(() => {});
     }
   }
 
@@ -95,24 +254,36 @@
     }
   }
 
-  function switchAccount(uidOrNull) {
+  function switchAccount(userOrNull) {
     stopMedia();
-    const nextUid = uidOrNull ? String(uidOrNull) : null;
-    if (nextUid === E.getActiveUser()) return;
-    state = E.setActiveUser(nextUid);
-    // Reset transient UI state so zero data leaks between accounts or after sign-out
-    persIndex = 0;
-    exerciseSolved = false;
-    selectedRoadmapId = 'discover';
-    expSceneIdx = 0;
-    expCpResult = {};
+    const nextUid = (userOrNull && userOrNull.uid) ? String(userOrNull.uid) : null;
+    const prevUid = E.getActiveUser();
+    activeUserProfile = nextUid ? { uid: nextUid, name: userOrNull.name || '', email: userOrNull.email || '' } : null;
+
+    if (nextUid !== prevUid) {
+      state = E.setActiveUser(nextUid);
+      // Reset ALL transient UI & Coach state so zero data leaks between accounts or after sign-out
+      persIndex = 0;
+      exerciseSolved = false;
+      selectedRoadmapId = 'discover';
+      expSceneIdx = 0;
+      expCpResult = {};
+      clearCoachState();
+      studentData = { loaded: false, assignments: [], attempts: [], scores: {} };
+    }
+
+    if (activeUserProfile) {
+      loadPersonalPracticeData(activeUserProfile);
+    } else {
+      renderPersonalPractice();
+    }
     render(false);
   }
 
   // Wire cleanly to auth.js without touching auth.js
   document.addEventListener('iyp-auth', (ev) => {
     const detail = ev && ev.detail;
-    switchAccount(detail && detail.uid ? detail.uid : null);
+    switchAccount(detail && detail.uid ? detail : null);
   });
 
   function renderStepDots() {
@@ -195,12 +366,16 @@
 
           <div class="btn-row">
             <button type="button" class="btn-primary" data-act="start">Start my journey →</button>
-            <a class="btn-secondary" href="diagnostic.html">Take the free diagnostic</a>
+            ${state.track === 'general'
+              ? '<a class="btn-secondary" href="' + D.meta.officialLinks.testFormat + '" target="_blank" rel="noopener">Official GT Samples ↗</a>'
+              : '<a class="btn-secondary" href="diagnostic.html">Take the free diagnostic</a>'}
           </div>
 
           <div class="btn-row" style="margin-top:10px">
             ${saved ? '<button type="button" class="btn-secondary" data-act="dashboard">Continue my journey</button>' : ''}
-            <a class="btn-ghost" href="reading.html">Explore practice tests →</a>
+            ${state.track === 'general'
+              ? '<a class="btn-ghost" href="listening.html">Practise Listening &amp; Speaking →</a>'
+              : '<a class="btn-ghost" href="reading.html">Explore practice tests →</a>'}
           </div>
 
           <div class="hero-trust">
@@ -626,7 +801,6 @@
       return 'upcoming';
     }
 
-    const showPrivateTiers = isPrivateTiersPreview();
 
     return `
       <section class="surface-card">
@@ -725,7 +899,7 @@
 
           <div class="surface-card" style="padding:18px">
             <h2 style="font-size:1.15rem">Spaced Revision Schedule</h2>
-            <p class="small-note" style="margin-top:0">Intervals: 1, 3, 7, 14, and 30 days. Mastered status requires 3+ distinct questions at 85%+ plus a follow-up review.</p>
+            <p class="small-note" style="margin-top:0">Intervals: 1, 3, 7, 14, and 30 days. Dismissing a reminder does not award Mastered status — pass a graded follow-up review.</p>
             ${state.revisionQueue.length === 0
               ? '<p class="small-note">Complete your first guided question to populate your spaced revision queue.</p>'
               : '<div style="display:grid;gap:10px;margin-top:10px">' + state.revisionQueue.slice(0, 5).map(r => `
@@ -734,28 +908,12 @@
                       <strong style="font-size:0.9rem">${esc(cap(r.skill))} · ${esc(r.topic)}</strong>
                       <div style="font-size:0.82rem;color:var(--muted)">Next review in ${r.intervalDays} day${r.intervalDays === 1 ? '' : 's'}</div>
                     </div>
-                    <button type="button" class="pill-btn" data-act="advance-rev" data-id="${esc(r.id)}">Done →</button>
+                    <button type="button" class="pill-btn" data-act="advance-rev" data-id="${esc(r.id)}">Mark reminder seen</button>
                   </div>
                 `).join('') + '</div>'}
           </div>
         </div>
 
-        ${showPrivateTiers ? `
-          <details style="margin-top:26px" class="surface-card" id="tiers-preview" open>
-            <summary style="cursor:pointer;font-weight:800;font-size:1.05rem">Private Concept Preview · Future Plan Tiers (Hidden from students by default)</summary>
-            <p class="small-note">All current Pace to IELTS practice tests, diagnostics, and guided lessons remain free. This block is only visible via <code>?preview=tiers</code> for owner review.</p>
-            <div class="grid-3" style="margin-top:14px">
-              ${D.tiersPreview.map(t => `
-                <div class="tier-card ${t.highlight ? 'highlight' : ''}">
-                  <span class="tier-badge">${esc(t.badge)}</span>
-                  <h3>${esc(t.name)}</h3>
-                  <p style="margin:0;font-size:0.86rem;color:var(--muted)">${esc(t.note)}</p>
-                  <ul>${t.features.map(f => '<li>' + esc(f) + '</li>').join('')}</ul>
-                </div>
-              `).join('')}
-            </div>
-          </details>
-        ` : ''}
 
         <div class="btn-row">
           <button type="button" class="btn-secondary" data-act="choose-skill">Practise another skill</button>
@@ -771,6 +929,8 @@
   // =========================================================================
   function render(shouldSave) {
     stopMedia();
+    syncTrackChrome();
+    renderPersonalPractice();
     renderStepDots();
 
     let html = '';
@@ -1118,6 +1278,7 @@
   }
 
   function appendCoachMsg(role, text) {
+    coachHistory.push({ role, text });
     const div = document.createElement('div');
     div.className = 'coach-msg ' + role;
     div.textContent = text.replace(/[*]/g, '');
@@ -1168,5 +1329,6 @@
     if (params.get('view') === 'dashboard') state.step = 9;
   } catch (_) {}
 
+  if (activeUserProfile) loadPersonalPracticeData(activeUserProfile);
   render(false);
 })();

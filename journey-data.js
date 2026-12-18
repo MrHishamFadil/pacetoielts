@@ -684,47 +684,6 @@
         keywords: ['band', 'score', 'estimate', 'predict', 'diagnostic'],
         answer: 'No — Pace to IELTS never guesses your band from a single question. Complete the guided warm-up first, then move on to full timed practice matched to your Academic or General Training track.'
       }
-    ],
-
-    // P13: Private 3-tier preview comparison (ONLY rendered when ?preview=tiers is in URL; zero currency/SAR text)
-    tiersPreview: [
-      {
-        name: 'Free (Available Now)',
-        badge: 'Active · Free',
-        highlight: false,
-        note: 'Everything on Pace to IELTS today is free to use.',
-        features: [
-          'Full guided IELTS start & interactive explainer',
-          'Original Academic Reading & Listening practice tests',
-          '30-minute Academic Diagnostic & 5-minute Writing exercise',
-          'Personal Mistake Notebook & Spaced Revision schedule',
-          'Visual Learning Roadmap & automated study tips'
-        ]
-      },
-      {
-        name: 'Premium (Private Concept Preview)',
-        badge: 'Concept Preview',
-        highlight: true,
-        note: 'Internal preview only — not on sale and no checkout exists.',
-        features: [
-          'Everything in Free',
-          'Extended adaptive micro-drill packs across all question types',
-          'Deep multi-test accuracy analytics & timing heatmaps',
-          'Downloadable revision packs & custom study calendars'
-        ]
-      },
-      {
-        name: 'Premium + Tutor Coach (Private Concept Preview)',
-        badge: 'Concept Preview',
-        highlight: false,
-        note: 'Internal preview only — current class students already use Tutor Feedback.',
-        features: [
-          'Everything in Premium Concept Preview',
-          'Regular Writing & Speaking marking by Mr Hisham',
-          'Personalised weekly homework assignments & band-criteria notes',
-          'Exam-week readiness review'
-        ]
-      }
     ]
   };
 
