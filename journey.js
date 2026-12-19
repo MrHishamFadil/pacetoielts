@@ -208,6 +208,40 @@
       dots + '</svg>';
   }
 
+  // HOLD A: an assignment counts as completed when any completion flag/status is set, even without a score.
+  function isAssignmentCompleted(a) {
+    if (!a) return false;
+    const st = String(a.status || '').toLowerCase();
+    return Boolean(a.done || a.completed || a.completedAt || a.submitted || a.submittedAt || st === 'completed' || st === 'done' || st === 'submitted');
+  }
+
+  function assignmentHref(a) {
+    return String((a && (a.href || a.link || a.page || a.url)) || '');
+  }
+
+  // HOLD B: one shared General Training vs Academic track guard for every recommendation source
+  // (pending assignments, tutor-plan tasks, smart suggestions and the catalogue fallback).
+  // Academic-only on this site: the diagnostic, every Reading page (reading*.html, r-*.html),
+  // Academic Writing Task 1 pages (writing-task1-*.html), the Academic Writing hub, mocks and Academic guides.
+  // Shared by both tracks: Listening, Speaking (incl. Speaking Lab), Vocabulary, Writing Task 2, homework, mistakes, tips.
+  function isGeneralTrack(track) {
+    const t = String(track || '').toLowerCase();
+    return t === 'gt' || t.indexOf('general') === 0;
+  }
+
+  function isTrackCompatible(itemOrUrl, track) {
+    if (!isGeneralTrack(track)) return true;
+    const raw = typeof itemOrUrl === 'string' ? itemOrUrl : assignmentHref(itemOrUrl);
+    if (!raw) return true;
+    if (/^https?:\/\//i.test(raw)) return true; // official external GT samples/guides stay available
+    const page = raw.split('#')[0].split('?')[0].replace(/^.*\//, '').toLowerCase();
+    if (!page) return true;
+    if (/^(reading|r-)/.test(page)) return false;
+    if (/^writing-task1/.test(page)) return false;
+    if (['diagnostic.html', 'writing.html', 'writing-sampler.html', 'mocks.html', 'ielts-band-7-academic.html'].indexOf(page) !== -1) return false;
+    return true;
+  }
+
   function renderTutorPlanBlock(plan, attempts, scores) {
     if (!plan || !Array.isArray(plan.weeks) || !plan.weeks.length) return '';
     const doneSet = buildCompletedKeys(attempts, scores);
@@ -217,7 +251,8 @@
     const pct = totalCount ? Math.round((100 * doneCount) / totalCount) : 0;
 
     const currentWeek = plan.weeks.find(w => (w.tasks || []).some(t => !isTaskCompleted(t, doneSet))) || plan.weeks[0];
-    const suggestions = computeSmartSuggestions(plan, attempts, doneSet);
+    const planTrack = state.track === 'general' ? 'general' : (plan.track || 'academic');
+    const suggestions = computeSmartSuggestions(plan, attempts, doneSet).filter(sg => isTrackCompatible(sg.href, planTrack));
     const lastPt = (plan.projectionCurve && plan.projectionCurve.length) ? plan.projectionCurve[plan.projectionCurve.length - 1] : null;
 
     return `
@@ -245,6 +280,7 @@
           <div class="pp-panel">
             <h4 style="margin:0 0 6px;font-size:0.95rem;color:#fff">Band Projection Timeline</h4>
             ${renderProjectionSvg(plan.projectionCurve)}
+            <p class="small-note pp-projection-disclaimer" style="margin:6px 0 0;font-size:0.76rem;opacity:0.85">Estimate only: this projected band path is an illustrative study-pace estimate. It assumes steady weekly completion of the planned tasks and tutor-marked feedback. It is not an official IELTS score and does not guarantee a result.</p>
             ${lastPt ? '<p style="margin:6px 0 0;font-size:0.78rem;opacity:0.88">Week 14 Targets: Reading ' + lastPt.reading + ' · Listening ' + lastPt.listening + ' · Writing ' + lastPt.writing + ' · Speaking ' + lastPt.speaking + '</p>' : ''}
           </div>
 
@@ -330,7 +366,10 @@
     const firstName = rawName ? rawName.split(/\s+/)[0] : '';
     const greeting = firstName ? ('Welcome back, ' + firstName) : 'Welcome back';
 
-    const pendingAsg = (studentData.assignments || []).filter(a => !a.done).slice(0, 4);
+    const visibleAsg = (studentData.assignments || []).filter(a => isTrackCompatible(a, state.track));
+    const pendingAsg = visibleAsg.slice(0, 12);
+    const statusOf = (a) => a.status || (isAssignmentCompleted(a) ? 'Submitted' : 'To do');
+    const statusStyle = (st) => st === 'Marked' ? 'background:#1d6b3a;color:#fff' : (st === 'Submitted' ? 'background:#1f4f8f;color:#fff' : 'background:#f1c84b;color:#1b1b1b');
     const latestAtt = (studentData.attempts || [])[0] || null;
     const scoreKeys = Object.keys(studentData.scores || {});
     const latestScoreObj = !latestAtt && scoreKeys.length ? studentData.scores[scoreKeys[0]] : null;
@@ -356,6 +395,17 @@
     for (const k of Object.keys(sd.scores || {})) {
       const sc = sd.scores[k] || {};
       if (sc.title) covered.add(String(sc.title).toLowerCase());
+    }
+    // Completed assignments (even scoreless) are covered work.
+    for (const a of (sd.assignments || [])) {
+      if (!isAssignmentCompleted(a)) continue;
+      for (const f of [assignmentHref(a), a.title, a.id, a.sectionKey]) {
+        if (!f) continue;
+        covered.add(String(f).toLowerCase());
+        covered.add(normKey(f));
+        const base = String(f).toLowerCase().split('#')[0].replace(/\.html$/, '');
+        if (base) { covered.add(base); covered.add(normKey(base)); }
+      }
     }
     const plan = sd.tutorPlan;
     if (plan && Array.isArray(plan.excludedCovered)) {
@@ -422,8 +472,8 @@
     const pool = [];
     // 1. Pending tutor assignments first
     for (const a of (sd.assignments || [])) {
-      if (a.done) continue;
-      pool.push({ title: a.title, href: a.href, skill: skillOfText(a.kind + ' ' + a.title + ' ' + a.href), why: 'Assigned by Mr Hisham' + (a.due ? ' · due ' + formatShortDate(a.due) : ''), source: 0 });
+      if (isAssignmentCompleted(a)) continue;
+      pool.push({ title: a.title, href: assignmentHref(a), skill: skillOfText(a.kind + ' ' + a.title + ' ' + a.href), why: 'Assigned by Mr Hisham' + (a.due ? ' · due ' + formatShortDate(a.due) : ''), source: 0 });
     }
     // 2. Next incomplete tutor-plan tasks (plan already excludes covered work)
     if (plan && Array.isArray(plan.weeks)) {
@@ -458,7 +508,7 @@
     const seen = new Set();
     const filtered = pool.filter(it => {
       if (!it.href) return false;
-      if (isGT && /(^|\/)(diagnostic|reading-test-\d|reading|writing)\.html/.test(it.href) && !/^https:/.test(it.href)) return false;
+      if (!isTrackCompatible(it, isGT ? 'general' : 'academic')) return false;
       if (isCoveredItem(it, covered, doneSet)) return false;
       const key = normKey(it.href) + '|' + normKey(it.title);
       const hrefKey = String(it.href).toLowerCase();
@@ -490,7 +540,8 @@
 
     const packItems = computeHistoryAwarePack(studentData, isGT);
     const loadError = !!studentData.error;
-    const historyEmpty = !loadError && (studentData.attempts || []).length === 0 && Object.keys(studentData.scores || {}).length === 0;
+    const historyEmpty = !loadError && (studentData.attempts || []).length === 0 && Object.keys(studentData.scores || {}).length === 0
+      && !(studentData.assignments || []).some(isAssignmentCompleted);
 
     personalMountEl.hidden = false;
     personalMountEl.innerHTML = `
@@ -506,17 +557,23 @@
 
         <div class="pp-grid">
           <div class="pp-panel">
-            <h3 style="margin:0;font-size:1rem">Assigned Tutor Practice</h3>
+            <h3 style="margin:0;font-size:1rem">Assigned Exams &amp; Practice</h3>
             ${pendingAsg.length > 0
-              ? '<ul class="pp-list">' + pendingAsg.map(a => `
-                  <li>
+              ? '<ul class="pp-list pp-assigned-list">' + pendingAsg.map(a => {
+                  const st = statusOf(a);
+                  const dateTxt = a.due ? 'Due ' + formatShortDate(a.due) : (a.createdAt ? 'Assigned ' + formatShortDate(a.createdAt) : '');
+                  const speaking = a.kind === 'speaking';
+                  const href = speaking ? 'speaking.html#speaking-lab' : a.href;
+                  return `
+                  <li class="pp-assigned-item" data-status="${esc(st)}">
                     <div>
                       <strong>${esc(a.title)}</strong>
-                      ${a.due ? '<div style="font-size:0.78rem;opacity:0.8">Due ' + esc(formatShortDate(a.due)) + '</div>' : ''}
+                      <div style="font-size:0.78rem;opacity:0.85">${esc(dateTxt)}${dateTxt ? ' · ' : ''}<span class="pp-status-badge" style="display:inline-block;padding:1px 8px;border-radius:999px;font-weight:700;${statusStyle(st)}">${esc(st)}</span></div>
+                      ${speaking ? '<div style="font-size:0.76rem;opacity:0.8">Prompt → record → listen back → submit → receive your feedback</div>' : ''}
                     </div>
-                    <a href="${esc(a.href)}" style="font-weight:700">Open →</a>
+                    <a href="${esc(href)}" style="font-weight:700">${st === 'To do' ? 'Open →' : 'Review →'}</a>
                   </li>
-                `).join('') + '</ul>'
+                `; }).join('') + '</ul>'
               : '<p style="margin:8px 0 0;font-size:0.88rem;opacity:0.9">Check <a href="homework.html">My Homework</a> or <a href="lessons.html">Tutor Lessons</a> for any new assignments from Mr Hisham.</p>'}
           </div>
 

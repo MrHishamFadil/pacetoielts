@@ -11,6 +11,40 @@ function toDateIso(v) {
   return null;
 }
 
+
+function assignmentFlagDone(x) {
+  const st = String(x.status || '').toLowerCase();
+  return Boolean(x.done || x.completed || x.completedAt || x.submitted || x.submittedAt || st === 'completed' || st === 'done' || st === 'submitted');
+}
+
+// Mirrors tracker-core.js: an assignment counts as done when the student recorded attempts on its page
+// (or submitted the writing/speaking task) after it was created. Assignments never store a score themselves.
+const PAGE_DRILLS = {'reading':3,'listening':6,'writing-task1-overview':3,'writing-task1-data':3,'writing-task1-process':3,'writing-task2-structure':3,'listening-note-completion':3,'listening-multiple-choice':3,'listening-matching':3,'listening-map-labelling':3,'listening-sentence-completion':3,'listening-distractors':2,'reading-tfng':3,'reading-headings':3,'reading-matching-info':3,'reading-completion':3,'reading-multiple-choice':3,'reading-short-answer':2};
+function sectionPage(section) { const s = String(section || '').toLowerCase(); const i = s.lastIndexOf('_'); return i > 0 ? s.slice(0, i) : s; }
+function markAssignmentsDoneFromHistory(assignments, attempts, scores, submissions) {
+  for (const a of assignments) {
+    if (a.done) { a.completed = true; continue; }
+    const page = String(a.href || '').split('#')[0].split('?')[0].replace(/^.*\//, '').replace(/\.html$/i, '').toLowerCase();
+    const since = a.createdAt ? Date.parse(a.createdAt) : 0;
+    const seen = new Set();
+    for (const at of attempts) {
+      const t = at.date ? Date.parse(at.date) : NaN;
+      if (page && sectionPage(at.section) === page && (Number.isNaN(t) || !since || t >= since)) seen.add(String(at.section).toLowerCase());
+    }
+    for (const k of Object.keys(scores || {})) {
+      const sc = scores[k] || {};
+      const t = sc.date ? Date.parse(toDateIso(sc.date) || '') : NaN;
+      if (page && sectionPage(k) === page && (Number.isNaN(t) || !since || t >= since)) seen.add(String(k).toLowerCase());
+    }
+    const total = PAGE_DRILLS[page] || null;
+    let complete = total ? seen.size >= total : seen.size > 0;
+    if (a.kind === 'writing' || a.kind === 'speaking') complete = (submissions || []).some(sb => sb.assignmentId === a.id);
+    a.done = complete;
+    a.completed = complete;
+  }
+  return assignments;
+}
+
 window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
   const empty = { assignments: [], attempts: [], scores: {}, mistakes: [], tutorPlan: null, error: false, errorMessage: '' };
   if (!user || !user.uid) return empty;
@@ -29,11 +63,13 @@ window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
 
     if (getApps().length > 0) {
       const db = getFirestore(getApp());
-      const [asgStudent, asgAll, planSnap, misSnap] = await Promise.all([
+      const [asgStudent, asgAll, planSnap, misSnap, subSnap, fbSnap] = await Promise.all([
         getDocs(query(collection(db, 'assignments'), where('studentUid', '==', user.uid))).catch((e) => { noteFail('assignments')(e); return { docs: [] }; }),
         getDocs(query(collection(db, 'assignments'), where('classId', '==', 'all'))).catch((e) => { noteFail('assignments')(e); return { docs: [] }; }),
         getDoc(doc(db, 'users', user.uid, 'plan', 'tutor')).catch((e) => { noteFail('plan')(e); return null; }),
-        getDocs(collection(db, 'users', user.uid, 'mistakes')).catch((e) => { noteFail('mistakes')(e); return { docs: [] }; })
+        getDocs(collection(db, 'users', user.uid, 'mistakes')).catch((e) => { noteFail('mistakes')(e); return { docs: [] }; }),
+        getDocs(query(collection(db, 'submissions'), where('uid', '==', user.uid))).catch(() => ({ docs: [] })),
+        getDocs(query(collection(db, 'feedback'), where('uid', '==', user.uid))).catch(() => ({ docs: [], failed: true }))
       ]);
 
       const seen = new Set();
@@ -45,14 +81,18 @@ window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
           assignments.push({
             id: d.id,
             title: x.title || x.lesson || x.task || 'Assigned practice',
-            kind: x.kind || x.skill || 'practice',
-            href: x.href || x.page || x.url || (x.kind === 'writing' ? 'homework.html' : (x.kind === 'speaking' ? 'homework.html' : 'lessons.html')),
+            href: x.href || x.link || x.page || x.url || (x.kind === 'writing' || x.kind === 'speaking' ? 'homework.html' : 'lessons.html'),
             due: toDateIso(x.due),
-            done: Boolean(x.done || x.completed)
+            createdAt: toDateIso(x.createdAt),
+            kind: x.kind || x.skill || 'practice',
+            // Completion flags stored on the assignment itself (if any). Attempt-based completion is inferred below.
+            done: assignmentFlagDone(x)
           });
         }
       }
       assignments.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+      var submissions = ((subSnap && subSnap.docs) || []).map(d => ({ id: d.id, assignmentId: (d.data() || {}).assignmentId || '' }));
+      var markedIds = new Set(((fbSnap && fbSnap.docs) || []).map(d => d.id));
 
       if (planSnap && typeof planSnap.exists === 'function' && planSnap.exists()) {
         tutorPlan = planSnap.data() || null;
@@ -76,6 +116,15 @@ window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
       pct: a.pct != null ? Number(a.pct) : (a.max ? Math.round(100 * Number(a.score || 0) / Number(a.max)) : 0),
       date: toDateIso(a.date)
     })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    markAssignmentsDoneFromHistory(assignments, normAttempts, scores || {}, typeof submissions !== 'undefined' ? submissions : []);
+    // Dashboard status per assignment: Marked (tutor feedback saved) > Submitted (submission sent or practice completed) > To do.
+    for (const a of assignments) {
+      const subs = (typeof submissions !== 'undefined' ? submissions : []).filter(sb => sb.assignmentId && sb.assignmentId === a.id);
+      const marked = typeof markedIds !== 'undefined' && subs.some(sb => markedIds.has(sb.id));
+      a.submitted = subs.length > 0;
+      a.status = marked ? 'Marked' : ((subs.length > 0 || a.done) ? 'Submitted' : 'To do');
+    }
 
     return {
       assignments, attempts: normAttempts, scores: scores || {}, mistakes, tutorPlan,

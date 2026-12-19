@@ -1,0 +1,638 @@
+{
+  "_note": "Structural snapshot of the seeded 14-week tutor plan (users/{uid}/plan/tutor): task links and section keys only. No student name, email or UID.",
+  "plan": {
+    "planId": "tutor-14w-academic-intensive-2026",
+    "track": "Academic",
+    "startDate": "2026-12-19",
+    "endDate": "2027-03-26",
+    "totalWeeks": 14,
+    "excludedCovered": [
+      "l-sections-1-2_drill1",
+      "l-predicting_drill1",
+      "listening_section2",
+      "listening_section3",
+      "listening_section4",
+      "listening-test-1_drill1"
+    ],
+    "projectionCurve": [
+      {
+        "label": "Baseline",
+        "listening": 7,
+        "overall": 6.5,
+        "reading": 6,
+        "speaking": 6.5,
+        "week": 0,
+        "writing": 6
+      },
+      {
+        "label": "Week 3",
+        "listening": 7.5,
+        "overall": 7,
+        "reading": 6.5,
+        "speaking": 7,
+        "week": 3,
+        "writing": 6.5
+      },
+      {
+        "label": "Week 7",
+        "listening": 8,
+        "overall": 7.5,
+        "reading": 7.5,
+        "speaking": 7.5,
+        "week": 7,
+        "writing": 7
+      },
+      {
+        "label": "Week 11",
+        "listening": 8,
+        "overall": 7.5,
+        "reading": 8,
+        "speaking": 7.5,
+        "week": 11,
+        "writing": 7.5
+      },
+      {
+        "label": "Week 14",
+        "listening": 8.5,
+        "overall": 8,
+        "reading": 8.5,
+        "speaking": 8,
+        "week": 14,
+        "writing": 7.5
+      }
+    ],
+    "weeks": [
+      {
+        "week": 1,
+        "tasks": [
+          {
+            "id": "w1-t1",
+            "link": "listening-test-2.html",
+            "sectionKey": "listening-test-2_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w1-t2",
+            "link": "listening-distractors.html",
+            "sectionKey": "listening-distractors_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w1-t3",
+            "link": "reading-tfng.html",
+            "sectionKey": "reading-tfng_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w1-t4",
+            "link": "writing-task2-structure.html",
+            "sectionKey": "writing-task2-structure_drill1",
+            "skill": "Writing"
+          },
+          {
+            "id": "w1-t5",
+            "link": "speaking.html#speaking-lab",
+            "sectionKey": "speaking_lab_w1",
+            "skill": "Speaking"
+          }
+        ]
+      },
+      {
+        "week": 2,
+        "tasks": [
+          {
+            "id": "w2-t1",
+            "link": "reading-test-1.html",
+            "sectionKey": "reading-test-1_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w2-t2",
+            "link": "l-sections-3-4.html",
+            "sectionKey": "l-sections-3-4_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w2-t3",
+            "link": "listening-note-completion.html",
+            "sectionKey": "listening-note-completion_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w2-t4",
+            "link": "writing-task1-overview.html",
+            "sectionKey": "writing-task1-overview_drill1",
+            "skill": "Writing"
+          },
+          {
+            "id": "w2-t5",
+            "link": "vocabulary.html",
+            "sectionKey": "vocabulary_set1_2",
+            "skill": "Vocabulary"
+          }
+        ]
+      },
+      {
+        "week": 3,
+        "tasks": [
+          {
+            "id": "w3-t1",
+            "link": "reading-test-2.html",
+            "sectionKey": "reading-test-2_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w3-t2",
+            "link": "listening-test-3.html",
+            "sectionKey": "listening-test-3_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w3-t3",
+            "link": "reading-headings.html",
+            "sectionKey": "reading-headings_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w3-t4",
+            "link": "listening-map-labelling.html",
+            "sectionKey": "listening-map-labelling_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w3-t5",
+            "link": "speaking.html#speaking-lab",
+            "sectionKey": "speaking_lab_w3",
+            "skill": "Speaking"
+          }
+        ]
+      },
+      {
+        "week": 4,
+        "tasks": [
+          {
+            "id": "w4-t1",
+            "link": "reading-matching-info.html",
+            "sectionKey": "reading-matching-info_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w4-t2",
+            "link": "r-cohesion.html",
+            "sectionKey": "r-cohesion_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w4-t3",
+            "link": "l-attitude.html",
+            "sectionKey": "l-attitude_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w4-t4",
+            "link": "writing-task1-data.html",
+            "sectionKey": "writing-task1-data_drill1",
+            "skill": "Writing"
+          },
+          {
+            "id": "w4-t5",
+            "link": "vocabulary.html",
+            "sectionKey": "vocabulary_set3_4",
+            "skill": "Vocabulary"
+          }
+        ]
+      },
+      {
+        "week": 5,
+        "tasks": [
+          {
+            "id": "w5-t1",
+            "link": "reading-test-3.html",
+            "sectionKey": "reading-test-3_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w5-t2",
+            "link": "listening-matching.html",
+            "sectionKey": "listening-matching_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w5-t3",
+            "link": "listening-multiple-choice.html",
+            "sectionKey": "listening-multiple-choice_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w5-t4",
+            "link": "writing.html",
+            "sectionKey": "writing_task2_w5",
+            "skill": "Writing"
+          },
+          {
+            "id": "w5-t5",
+            "link": "speaking.html#speaking-lab",
+            "sectionKey": "speaking_lab_w5",
+            "skill": "Speaking"
+          }
+        ]
+      },
+      {
+        "week": 6,
+        "tasks": [
+          {
+            "id": "w6-t1",
+            "link": "reading-test-4.html",
+            "sectionKey": "reading-test-4_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w6-t2",
+            "link": "listening.html#section1",
+            "sectionKey": "listening_section1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w6-t3",
+            "link": "reading-completion.html",
+            "sectionKey": "reading-completion_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w6-t4",
+            "link": "writing-task1-process.html",
+            "sectionKey": "writing-task1-process_drill1",
+            "skill": "Writing"
+          },
+          {
+            "id": "w6-t5",
+            "link": "vocabulary.html",
+            "sectionKey": "vocabulary_set5_6",
+            "skill": "Vocabulary"
+          }
+        ]
+      },
+      {
+        "week": 7,
+        "tasks": [
+          {
+            "id": "w7-t1",
+            "link": "listening-test-4.html",
+            "sectionKey": "listening-test-4_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w7-t2",
+            "link": "reading-multiple-choice.html",
+            "sectionKey": "reading-multiple-choice_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w7-t3",
+            "link": "reading-short-answer.html",
+            "sectionKey": "reading-short-answer_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w7-t4",
+            "link": "listening-sentence-completion.html",
+            "sectionKey": "listening-sentence-completion_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w7-t5",
+            "link": "speaking.html#speaking-lab",
+            "sectionKey": "speaking_lab_w7",
+            "skill": "Speaking"
+          }
+        ]
+      },
+      {
+        "week": 8,
+        "tasks": [
+          {
+            "id": "w8-t1",
+            "link": "reading-test-5.html",
+            "sectionKey": "reading-test-5_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w8-t2",
+            "link": "r-guessing-context.html",
+            "sectionKey": "r-guessing-context_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w8-t3",
+            "link": "l-specific-info.html",
+            "sectionKey": "l-specific-info_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w8-t4",
+            "link": "writing.html",
+            "sectionKey": "writing_full_w8",
+            "skill": "Writing"
+          },
+          {
+            "id": "w8-t5",
+            "link": "vocabulary.html",
+            "sectionKey": "vocabulary_set7_8",
+            "skill": "Vocabulary"
+          }
+        ]
+      },
+      {
+        "week": 9,
+        "tasks": [
+          {
+            "id": "w9-t1",
+            "link": "reading-full-passage-1.html",
+            "sectionKey": "reading-full-passage-1_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w9-t2",
+            "link": "listening-full-part.html",
+            "sectionKey": "listening-full-part_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w9-t3",
+            "link": "l-mcq-matching.html",
+            "sectionKey": "l-mcq-matching_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w9-t4",
+            "link": "mistakes.html",
+            "sectionKey": "mistakes_audit_w9",
+            "skill": "Reading"
+          },
+          {
+            "id": "w9-t5",
+            "link": "speaking.html#speaking-lab",
+            "sectionKey": "speaking_lab_w9",
+            "skill": "Speaking"
+          }
+        ]
+      },
+      {
+        "week": 10,
+        "tasks": [
+          {
+            "id": "w10-t1",
+            "link": "mocks.html",
+            "sectionKey": "mocks_sim_w10",
+            "skill": "Reading"
+          },
+          {
+            "id": "w10-t2",
+            "link": "l-spelling-numbers.html",
+            "sectionKey": "l-spelling-numbers_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w10-t3",
+            "link": "writing.html",
+            "sectionKey": "writing_task2_w10",
+            "skill": "Writing"
+          },
+          {
+            "id": "w10-t4",
+            "link": "vocabulary.html",
+            "sectionKey": "vocabulary_set9_10",
+            "skill": "Vocabulary"
+          }
+        ]
+      },
+      {
+        "week": 11,
+        "tasks": [
+          {
+            "id": "w11-t1",
+            "link": "l-keywords.html",
+            "sectionKey": "l-keywords_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w11-t2",
+            "link": "l-completion.html",
+            "sectionKey": "l-completion_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w11-t3",
+            "link": "reading.html",
+            "sectionKey": "reading_speed_w11",
+            "skill": "Reading"
+          },
+          {
+            "id": "w11-t4",
+            "link": "homework.html",
+            "sectionKey": "writing_hw_w11",
+            "skill": "Writing"
+          },
+          {
+            "id": "w11-t5",
+            "link": "speaking.html#speaking-lab",
+            "sectionKey": "speaking_lab_w11",
+            "skill": "Speaking"
+          }
+        ]
+      },
+      {
+        "week": 12,
+        "tasks": [
+          {
+            "id": "w12-t1",
+            "link": "reading-test-4.html",
+            "sectionKey": "reading-test-4_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w12-t2",
+            "link": "listening-test-4.html",
+            "sectionKey": "listening-test-4_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w12-t3",
+            "link": "common-ielts-mistakes.html",
+            "sectionKey": "common_mistakes_w12",
+            "skill": "Writing"
+          },
+          {
+            "id": "w12-t4",
+            "link": "writing.html",
+            "sectionKey": "writing_full_w12",
+            "skill": "Writing"
+          }
+        ]
+      },
+      {
+        "week": 13,
+        "tasks": [
+          {
+            "id": "w13-t1",
+            "link": "reading-test-5.html",
+            "sectionKey": "reading-test-5_drill1",
+            "skill": "Reading"
+          },
+          {
+            "id": "w13-t2",
+            "link": "listening-test-3.html",
+            "sectionKey": "listening-test-3_drill1",
+            "skill": "Listening"
+          },
+          {
+            "id": "w13-t3",
+            "link": "speaking.html#speaking-lab",
+            "sectionKey": "speaking_lab_w13",
+            "skill": "Speaking"
+          },
+          {
+            "id": "w13-t4",
+            "link": "mistakes.html",
+            "sectionKey": "mistakes_audit_w13",
+            "skill": "Reading"
+          }
+        ]
+      },
+      {
+        "week": 14,
+        "tasks": [
+          {
+            "id": "w14-t1",
+            "link": "mocks.html",
+            "sectionKey": "mocks_final_w14",
+            "skill": "Reading"
+          },
+          {
+            "id": "w14-t2",
+            "link": "ielts-band-7-academic.html",
+            "sectionKey": "band7_check_w14",
+            "skill": "Writing"
+          },
+          {
+            "id": "w14-t3",
+            "link": "tips.html",
+            "sectionKey": "tips_review_w14",
+            "skill": "Listening"
+          },
+          {
+            "id": "w14-t4",
+            "link": "speaking.html#speaking-lab",
+            "sectionKey": "speaking_warmup_w14",
+            "skill": "Speaking"
+          }
+        ]
+      }
+    ]
+  },
+  "recordedAttempts": [
+    {
+      "section": "listening-test-1_drill1",
+      "score": 7,
+      "max": 40
+    },
+    {
+      "section": "listening_section3",
+      "score": 7,
+      "max": 10
+    },
+    {
+      "section": "listening-test-1_drill1",
+      "score": 34,
+      "max": 40
+    },
+    {
+      "section": "l-sections-1-2_drill1",
+      "score": 3,
+      "max": 3
+    },
+    {
+      "section": "listening_section2",
+      "score": 7,
+      "max": 10
+    },
+    {
+      "section": "listening-test-1_drill1",
+      "score": 26,
+      "max": 40
+    },
+    {
+      "section": "listening_section2",
+      "score": 9,
+      "max": 10
+    },
+    {
+      "section": "listening_section4",
+      "score": 4,
+      "max": 10
+    },
+    {
+      "section": "l-predicting_drill1",
+      "score": 0,
+      "max": 3
+    }
+  ],
+  "recordedScores": {
+    "l-predicting_drill1": {
+      "score": 0,
+      "total": 3
+    },
+    "l-sections-1-2_drill1": {
+      "score": 3,
+      "total": 3
+    },
+    "listening-test-1_drill1": {
+      "score": 34,
+      "total": 40
+    },
+    "listening_section2": {
+      "score": 9,
+      "total": 10
+    },
+    "listening_section3": {
+      "score": 7,
+      "total": 10
+    },
+    "listening_section4": {
+      "score": 4,
+      "total": 10
+    }
+  },
+  "novemberAssignments": [
+    {
+      "link": "listening-note-completion.html",
+      "kind": "lesson",
+      "createdAt": "2026-11-16"
+    },
+    {
+      "link": "listening-test-1.html",
+      "kind": "mock",
+      "createdAt": "2026-11-14"
+    },
+    {
+      "link": "reading-test-2.html",
+      "kind": "mock",
+      "createdAt": "2026-11-14"
+    },
+    {
+      "link": "listening-distractors.html",
+      "kind": "lesson",
+      "createdAt": "2026-11-16"
+    },
+    {
+      "link": "listening-test-2.html",
+      "kind": "mock",
+      "createdAt": "2026-11-14"
+    },
+    {
+      "link": "listening-test-3.html",
+      "kind": "mock",
+      "createdAt": "2026-11-14"
+    }
+  ]
+}

@@ -359,6 +359,168 @@ def main():
         check("speaking-lab-zero-pageerrors", len(s_errs) == 0, str(s_errs))
         ctx.close()
 
+        # 6. HOLD fixes (ChatGPT A/B + Wabi): completed scoreless assignments, GT track filter, projection disclaimer
+        import json as _json
+        PLAN = {"title": "Sample 14-Week Plan", "totalWeeks": 14, "track": "Academic",
+                "projectionCurve": [{"label": "Start", "week": 0, "overall": 6.5, "reading": 6, "listening": 7, "writing": 6, "speaking": 6.5},
+                                    {"label": "Week 14", "week": 14, "overall": 8, "reading": 8.5, "listening": 8.5, "writing": 7.5, "speaking": 8}],
+                "weeks": [{"week": 1, "phase": "Foundation", "tasks": [
+                    {"id": "w1", "title": "Listening Test 4", "link": "listening-test-4.html", "sectionKey": "listening-test-4_drill1", "skill": "Listening"},
+                    {"id": "w2", "title": "Writing Task 2", "link": "writing-task2-structure.html", "sectionKey": "writing-task2-structure_drill1", "skill": "Writing"}]}]}
+
+        def signed_in_pack(track, data, uid):
+            c = browser.new_context(viewport={"width": 1280, "height": 900})
+            pg = c.new_page()
+            errs = []
+            pg.on("pageerror", lambda e: errs.append(str(e)))
+            pg.route("https://www.gstatic.com/firebasejs/**", lambda route: route.abort())
+            pg.add_init_script("window.PTI_LOAD_STUDENT_PRACTICE = async () => (" + _json.dumps(data) + ");")
+            pg.goto(f"{BASE}/journey.html?view=dashboard", wait_until="domcontentloaded")
+            pg.evaluate("""([uid, track]) => { localStorage.setItem('pti_journey_v1:uid:' + uid, JSON.stringify({ version: 2, step: 9, track, skills: {}, mistakes: [], completedNodes: [], revisionQueue: [] })); }""", [uid, track])
+            pg.evaluate("""(uid) => document.dispatchEvent(new CustomEvent('iyp-auth', { detail: { uid, name: 'Sample Learner', email: 'student@example.invalid' } }))""", uid)
+            pg.wait_for_timeout(400)
+            pg.wait_for_selector("#personal-practice-section")
+            return c, pg, errs
+
+        def hrefs(pg, selector):
+            if selector == "ASSIGNED":
+                return pg.evaluate("""() => { const p = Array.from(document.querySelectorAll('#personal-practice-section .pp-panel')).find(x => (x.querySelector('h3') || {}).textContent === 'Assigned Exams & Practice'); return p ? Array.from(p.querySelectorAll('ul.pp-list a')).map(a => a.getAttribute('href')) : []; }""")
+            return pg.evaluate("(sel) => Array.from(document.querySelectorAll(sel)).map(a => a.getAttribute('href'))", selector)
+
+        # (a) Academic learner whose only history is a completed, scoreless reading-test-4.html assignment
+        c, pg, errs = signed_in_pack("academic", {"assignments": [{"id": "asg-rt4", "title": "Reading Test 4 (full, 40 questions)", "kind": "mock", "href": "reading-test-4.html", "done": True}],
+                                                 "attempts": [], "scores": {}, "mistakes": [], "tutorPlan": None}, "uid-hold-a")
+        pack = hrefs(pg, "#personal-practice-section .pp-pack a")
+        pend = hrefs(pg, "ASSIGNED")
+        basis = pg.inner_text("#personal-practice-section .pp-pack-basis")
+        check("hold-a-completed-scoreless-assignment-not-in-today-practice",
+              "reading-test-4.html" not in pack and len(pack) > 0
+              and pg.evaluate("""() => { const li = Array.from(document.querySelectorAll('#personal-practice-section li.pp-assigned-item')).find(x => (x.querySelector('a') || {}).getAttribute('href') === 'reading-test-4.html'); return !li || li.dataset.status === 'Submitted'; }"""),
+              f"pack={pack} pending={pend}")
+        check("hold-a-completed-assignment-counts-as-history", "no completed practice recorded yet" not in basis, basis[:90])
+        check("hold-a-zero-pageerrors", len(errs) == 0, str(errs))
+        c.close()
+
+        # (a2) status-only completion ('submitted') via the link field, no done flag
+        c, pg, errs = signed_in_pack("academic", {"assignments": [{"id": "asg-rt4b", "title": "Reading Test 4", "kind": "mock", "link": "reading-test-4.html", "status": "submitted"}],
+                                                 "attempts": [], "scores": {}, "mistakes": [], "tutorPlan": None}, "uid-hold-a2")
+        pack = hrefs(pg, "#personal-practice-section .pp-pack a")
+        check("hold-a-status-submitted-assignment-not-in-today-practice", "reading-test-4.html" not in pack and len(pack) > 0, f"pack={pack}")
+        c.close()
+
+        # (b) General Training learner with pending Academic-only assignments
+        gt_asg = [{"id": "g1", "title": "Writing Task 1 Data", "kind": "lesson", "href": "writing-task1-data.html", "done": False},
+                  {"id": "g2", "title": "Reading TFNG", "kind": "lesson", "href": "reading-tfng.html", "done": False},
+                  {"id": "g3", "title": "Diagnostic", "kind": "mock", "href": "diagnostic.html", "done": False},
+                  {"id": "g4", "title": "Reading Test 4", "kind": "mock", "href": "reading-test-4.html", "done": False},
+                  {"id": "g5", "title": "Listening Test 4", "kind": "mock", "href": "listening-test-4.html", "done": False}]
+        gt_plan = _json.loads(_json.dumps(PLAN))
+        gt_plan["weeks"][0]["tasks"].append({"id": "w3", "title": "Reading TFNG drill", "link": "reading-tfng.html", "sectionKey": "reading-tfng_drill1", "skill": "Reading"})
+        c, pg, errs = signed_in_pack("general", {"assignments": gt_asg, "attempts": [], "scores": {}, "mistakes": [], "tutorPlan": gt_plan}, "uid-hold-b")
+        badge = pg.inner_text("#personal-practice-section .pp-badge")
+        pack = hrefs(pg, "#personal-practice-section .pp-pack a")
+        pend = hrefs(pg, "ASSIGNED")
+        academic_only = ["writing-task1-data.html", "reading-tfng.html", "diagnostic.html", "reading-test-4.html"]
+        leak_pack = [h for h in pack if h in academic_only]
+        leak_pend = [h for h in pend if h in academic_only]
+        check("hold-b-gt-learner-badge", "general training" in badge.lower(), badge)
+        check("hold-b-gt-no-academic-only-in-today-practice", not leak_pack and len(pack) > 0, f"pack={pack}")
+        check("hold-b-gt-no-academic-only-in-pending-assignments", not leak_pend and "listening-test-4.html" in pend, f"pending={pend}")
+        check("hold-b-gt-shared-listening-assignment-still-recommended", "listening-test-4.html" in pack, f"pack={pack}")
+        check("hold-b-zero-pageerrors", len(errs) == 0, str(errs))
+        pg.screenshot(path=os.path.join(args.shots_dir, "hold-b-gt-personal-practice-1280.png"), full_page=True)
+        c.close()
+
+        # (b2) Academic control: same Academic assignments stay visible for an Academic learner
+        c, pg, errs = signed_in_pack("academic", {"assignments": gt_asg[:4], "attempts": [], "scores": {}, "mistakes": [], "tutorPlan": None}, "uid-hold-b-ctl")
+        pend = hrefs(pg, "ASSIGNED")
+        check("hold-b-academic-control-keeps-academic-assignments", all(h in pend for h in academic_only), f"pending={pend}")
+        c.close()
+
+        # (c1) Student view projection disclaimer
+        c, pg, errs = signed_in_pack("academic", {"assignments": [], "attempts": [], "scores": {}, "mistakes": [], "tutorPlan": PLAN}, "uid-disc")
+        pg.wait_for_selector("#tutor-14w-plan")
+        d = pg.locator("#tutor-14w-plan .pp-projection-disclaimer")
+        dt = d.inner_text() if d.count() else ""
+        check("projection-disclaimer-student-view", d.count() == 1 and "illustrative study-pace estimate" in dt and "steady weekly completion" in dt
+              and "tutor-marked feedback" in dt and "not an official IELTS score" in dt, dt[:120])
+        pg.screenshot(path=os.path.join(args.shots_dir, "projection-disclaimer-student-1280.png"), full_page=True)
+        c.close()
+
+        # (c2) Admin Plans view projection disclaimer (stubbed Firebase modules, synthetic tutor + student)
+        c = browser.new_context(viewport={"width": 1280, "height": 900})
+        pg = c.new_page()
+        a_errs = []
+        pg.on("pageerror", lambda e: a_errs.append(str(e)))
+        js = lambda body: {"status": 200, "content_type": "application/javascript", "body": body}
+        pg.route("https://www.gstatic.com/firebasejs/**/firebase-app.js", lambda r: r.fulfill(**js("export const initializeApp=()=>({});export const getApp=()=>({});")))
+        pg.route("https://www.gstatic.com/firebasejs/**/firebase-auth.js", lambda r: r.fulfill(**js(
+            "export const getAuth=()=>({});export class GoogleAuthProvider{setCustomParameters(){}}export const signInWithPopup=async()=>{};export const signInWithRedirect=async()=>{};export const signOut=async()=>{};"
+            "export const onAuthStateChanged=(a,cb)=>{setTimeout(()=>cb({uid:'tutor-stub',email:'hisham.abdelfadil@gmail.com',emailVerified:true,displayName:'Tutor'}),0);return ()=>{};};")))
+        pg.route("https://www.gstatic.com/firebasejs/**/firebase-firestore.js", lambda r: r.fulfill(**js(
+            "const PLAN=" + _json.dumps(PLAN) + ";"
+            "export const getFirestore=()=>({});export const collection=(db,...p)=>({p});export const collectionGroup=(db,id)=>({g:id});"
+            "export const doc=(db,...p)=>({p});export const query=(x)=>x;export const where=()=>({});export const serverTimestamp=()=>null;"
+            "export class Timestamp{static fromDate(d){return {toDate:()=>d};}}"
+            "const mkd=(id,data,parent)=>({id,data:()=>data,ref:{id,parent,path:id}});"
+            "export const getDocs=async(q)=>{let docs=[];if(q.p&&q.p[0]==='users')docs=[mkd('stub-student',{displayName:'Sample Student',email:'student@example.invalid'})];"
+            "if(q.g==='plan')docs=[mkd('tutor',PLAN,{id:'plan',parent:{id:'stub-student'}})];return {docs,forEach:(f)=>docs.forEach(f)};};"
+            "export const getDoc=async()=>({exists:()=>false,data:()=>({})});"
+            "export const setDoc=async()=>{};export const addDoc=async()=>({id:'x'});export const updateDoc=async()=>{};export const deleteDoc=async()=>{};"
+            "export const writeBatch=()=>({delete(){},set(){},update(){},commit:async()=>{}});")))
+        pg.goto(f"{BASE}/admin.html", wait_until="domcontentloaded")
+        pg.wait_for_selector("#tabs .tab", timeout=15000)
+        pg.click("#tabs .tab:has-text('Plans')")
+        pg.wait_for_selector(".pp-projection-disclaimer", timeout=10000)
+        at = pg.inner_text(".pp-projection-disclaimer")
+        check("projection-disclaimer-admin-plans-view", "Projected Band Progression" in pg.inner_text("#view") and "illustrative study-pace estimate" in at
+              and "steady weekly completion" in at and "tutor-marked feedback" in at and "not an official IELTS score" in at, at[:120])
+        check("hold-fixes-admin-zero-pageerrors", len(a_errs) == 0, str(a_errs))
+        pg.screenshot(path=os.path.join(args.shots_dir, "projection-disclaimer-admin-1280.png"), full_page=True)
+        c.close()
+
+        # 7. Dashboard assigned status badges + Speaking Lab Parts 1-3 durations
+        c, pg, errs = signed_in_pack("academic", {"assignments": [
+            {"id": "s1", "title": "Reading Test 5", "kind": "mock", "href": "reading-test-5.html", "due": "2026-12-26T20:59:00.000Z", "done": False, "status": "To do"},
+            {"id": "s2", "title": "Speaking mock Part 2", "kind": "speaking", "href": "homework.html", "due": "2026-12-27T20:59:00.000Z", "done": True, "status": "Submitted"},
+            {"id": "s3", "title": "Listening Test 4", "kind": "mock", "href": "listening-test-4.html", "createdAt": "2026-12-19T08:00:00.000Z", "done": True, "status": "Marked"}],
+            "attempts": [], "scores": {}, "mistakes": [], "tutorPlan": None}, "uid-status")
+        rows = pg.evaluate("""() => Array.from(document.querySelectorAll('#personal-practice-section li.pp-assigned-item')).map(li => ({ t: li.querySelector('strong').textContent, s: li.dataset.status, txt: li.innerText, href: li.querySelector('a').getAttribute('href') }))""")
+        by = {r["t"]: r for r in rows}
+        check("dashboard-assigned-status-badges-and-dates",
+              len(rows) == 3 and by["Reading Test 5"]["s"] == "To do" and by["Speaking mock Part 2"]["s"] == "Submitted" and by["Listening Test 4"]["s"] == "Marked"
+              and "Due 26 Dec" in by["Reading Test 5"]["txt"] and "Due 27 Dec" in by["Speaking mock Part 2"]["txt"] and "Assigned 19 Dec" in by["Listening Test 4"]["txt"]
+              and by["Speaking mock Part 2"]["href"] == "speaking.html#speaking-lab"
+              and "listen back" in by["Speaking mock Part 2"]["txt"].lower(),
+              str(rows)[:300])
+        c.close()
+
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = ctx.new_page()
+        l_errs = []
+        page.on("pageerror", lambda e: l_errs.append(str(e)))
+        page.goto(f"{BASE}/speaking.html", wait_until="domcontentloaded")
+        page.wait_for_selector("#speaking-lab", timeout=15000)
+        sel = page.locator("#speaking-lab select")
+        opts = page.evaluate("Array.from(document.querySelectorAll('#speaking-lab select option')).map(o => o.textContent)")
+        def pick(prefix):
+            idx = next(i for i, o in enumerate(opts) if o.startswith(prefix))
+            sel.select_option(str(idx))
+            page.wait_for_timeout(100)
+            return page.locator("#speaking-lab button.gold").first.inner_text(), page.evaluate("Array.from(document.querySelectorAll('#speaking-lab .meta')).map(m => m.textContent + (m.hidden ? ' [hidden]' : '')).join(' | ')")
+        p1_btn, p1_meta = pick("Part 1")
+        p2_btn, p2_meta = pick("Part 2")
+        p3_btn, p3_meta = pick("Part 3")
+        lab = page.inner_text("#speaking-lab")
+        check("speaking-lab-part-durations-5-2-5-min",
+              "5 min" in p1_btn and "/ 5:00" in p1_meta and "2 min" in p2_btn and "/ 2:00" in p2_meta and "5 min" in p3_btn and "/ 5:00" in p3_meta
+              and "Prep: 1:00 [hidden]" in p1_meta and "Prep: 1:00 [hidden]" not in p2_meta and "Prep: 1:00 [hidden]" in p3_meta,
+              f"P1={p1_btn} {p1_meta} | P2={p2_btn} {p2_meta} | P3={p3_btn} {p3_meta}")
+        check("speaking-lab-five-step-flow-copy", "prompt → record → listen back → submit → receive your feedback" in lab.lower() and "one recording per week" not in lab.lower(), lab[:160])
+        check("speaking-lab-listenback-player-present", page.locator("#speaking-lab audio[controls]").count() == 1)
+        check("speaking-lab-limits-zero-pageerrors", len(l_errs) == 0, str(l_errs))
+        ctx.close()
+
         browser.close()
 
     httpd.shutdown()

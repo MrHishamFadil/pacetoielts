@@ -146,9 +146,9 @@ function card(s){const c=mk('div',null,'card');const u=D.users[s.uid]||{};c.appe
     const sla=mk('p',`72-hour feedback deadline: ${fmt(due)} (Riyadh)${over?' — OVERDUE':''}`,'disclaimer speaking-sla');
     sla.style.fontWeight='700';if(over)sla.style.color='#b00020';c.append(sla);}
   if(s.link){const a=mk('a','Open recording link');a.href=s.link;a.rel='noopener noreferrer';a.target='_blank';c.append(a);}
-  const F=D.fb[s.id]||{};const g=mk('div',null,'formgrid');const bands=[];CRIT[s.kind].forEach((n,i)=>{const sl=mk('select');for(let b=9;b>=0;b-=0.5)sl.append(new Option(b,b));sl.value=F['c'+(i+1)]??6;const L=mk('label',n);L.append(sl);g.append(L);bands.push(sl);});
+  const F=D.fb[s.id]||{};if(s.kind==='speaking')c.append(mk('p','Speaking criteria (equal weighting): Fluency and coherence · Lexical resource · Grammatical range and accuracy · Pronunciation. The overall band is the average of the four, rounded to the nearest 0.5, and is a Tutor Estimate, not an official IELTS score.','disclaimer speaking-rubric-note'));const g=mk('div',null,'formgrid');const bands=[];CRIT[s.kind].forEach((n,i)=>{const sl=mk('select');for(let b=9;b>=0;b-=0.5)sl.append(new Option(b,b));sl.value=F['c'+(i+1)]??6;const L=mk('label',n);L.append(sl);g.append(L);bands.push(sl);});
   const ov=mk('select');for(let b=9;b>=0;b-=0.5)ov.append(new Option(b,b));const calc=()=>{ov.value=Math.round(bands.reduce((a,b)=>a+ +b.value,0)/4*2)/2;};bands.forEach(b=>b.onchange=calc);if(F.overall!=null)ov.value=F.overall;else calc();
-  const L=mk('label','Overall band');L.append(ov);g.append(L);const cm=mk('textarea');cm.rows=4;cm.maxLength=6000;cm.value=F.comments||'';cm.placeholder='One comment per line. Select text above and press Quote to add an inline comment.';
+  const L=mk('label',s.kind==='speaking'?'Overall band — Tutor Estimate (not an official IELTS score)':'Overall band');L.append(ov);g.append(L);const cm=mk('textarea');cm.rows=4;cm.maxLength=6000;cm.value=F.comments||'';cm.placeholder='One comment per line. Select text above and press Quote to add an inline comment.';
   const q=btn('Quote selection',()=>{const t=String(getSelection()).trim().slice(0,200);if(t)cm.value+=(cm.value?'\n':'')+`\u201c${t}\u201d \u2192 `;cm.focus();});
   const pref=s.kind==='writing'?(s.task==='W1'?'W1-':'W2-'):'S-';const lb=mk('div',null,'labels');Object.keys(TAGS()).filter(t=>t.startsWith(pref)).forEach(t=>{const l=mk('label');const cb=mk('input');cb.type='checkbox';cb.value=t;cb.checked=(F.labels||[]).includes(t);l.append(cb,` ${t} ${TAGS()[t]}`);lb.append(l);});
   const nl=mk('select');PAGES.forEach(p=>nl.append(new Option(p||'(no lesson)',p)));nl.value=F.nextLesson||(s.kind==='writing'?'writing.html':'speaking.html');const m=mk('p');
@@ -257,6 +257,7 @@ async function Plans(v){
   if(Array.isArray(plan.projectionCurve)&&plan.projectionCurve.length){
     const pc=mk('div',null,'card');pc.append(mk('h3','Projected Band Progression'),
       tbl(['Milestone','Overall','Reading','Listening','Writing','Speaking'],plan.projectionCurve.map(p=>[p.label||('Week '+p.week),p.overall,p.reading,p.listening,p.writing,p.speaking])));
+    pc.append(mk('p','Estimate only: this projected band path is an illustrative study-pace estimate. It assumes steady weekly completion of the planned tasks and tutor-marked feedback. It is not an official IELTS score and does not guarantee a result.','disclaimer pp-projection-disclaimer'));
     v.append(pc);
   }
   const tl=mk('div',null,'card');tl.append(mk('h3',plan.weeks.length+'-Week Heavy-Workload Timeline'));
