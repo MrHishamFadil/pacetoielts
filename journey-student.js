@@ -179,3 +179,19 @@ window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
     return { ...empty, error: true, errorMessage: 'Could not load your practice data right now.' };
   }
 };
+
+// Personal home redirect: only a signed-in student whose own tutor plan has customHome === true is sent to pulse.html.
+// Add classic=1 to the URL to stay on this classic journey view. No effect on any other account or on signed-out visitors.
+(function () {
+  if (new URLSearchParams(location.search).get('classic') === '1') return;
+  let redirected = false;
+  document.addEventListener('iyp-auth', async (ev) => {
+    const u = ev && ev.detail;
+    if (redirected || !u || !u.uid || !getApps().length) return;
+    if (new URLSearchParams(location.search).get('classic') === '1') return;
+    try {
+      const s = await getDoc(doc(getFirestore(getApp()), 'users', u.uid, 'plan', 'tutor'));
+      if (s.exists() && (s.data() || {}).customHome === true) { redirected = true; location.replace('pulse.html'); }
+    } catch (_) {}
+  });
+})();

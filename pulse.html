@@ -1,0 +1,84 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com; frame-src https://pacetoielts.firebaseapp.com https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>My IELTS Pulse | Pace to IELTS</title>
+<link rel="icon" href="img/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="responsive.css"><link rel="stylesheet" href="pulse.css">
+</head>
+<body class="pulse-body">
+<header class="pulse-top"><a class="pulse-logo" href="index.html">Pace <span>to IELTS.</span></a><div id="authbox"><button class="gbtn" data-login>Continue with Google</button></div></header>
+<main id="pulse-main">
+<section id="pulse-gate" class="pulse-gate" aria-live="polite"><p>Checking your sign-in&hellip;</p></section>
+<div id="pulse-app" hidden>
+<p class="pulse-preview-banner" id="pulse-preview-banner" hidden>Preview mode &middot; sample data only, nothing is saved.</p>
+<nav class="pulse-tabs" role="tablist" aria-label="My IELTS Pulse sections">
+<button class="pulse-tab" role="tab" id="tab-pulse" aria-controls="panel-pulse" aria-selected="true" data-tab="pulse">My IELTS Pulse</button>
+<button class="pulse-tab" role="tab" id="tab-career" aria-controls="panel-career" aria-selected="false" data-tab="career" tabindex="-1">What IELTS Means For You</button>
+<button class="pulse-tab" role="tab" id="tab-journey" aria-controls="panel-journey" aria-selected="false" data-tab="journey" tabindex="-1">Start My Journey</button>
+</nav>
+
+<section class="pulse-panel" role="tabpanel" id="panel-pulse" aria-labelledby="tab-pulse">
+<div class="pulse-grid">
+<div class="pulse-left">
+<h1 class="pulse-h1">Your four IELTS Academic skills</h1>
+<p class="pulse-sub">Pick a skill and start. Timings follow the official IELTS Academic test format.</p>
+<div class="skill-tiles">
+<article class="skill-tile" data-skill="listening"><p class="skill-kicker">Listening</p><h2>Listening</h2><ul class="skill-facts"><li>About 30 minutes, plus transfer time on paper</li><li>4 parts &middot; 40 questions</li></ul><a class="btn gold skill-launch" id="launch-listening" href="listening.html">Start Listening practice</a></article>
+<article class="skill-tile" data-skill="reading"><p class="skill-kicker">Reading</p><h2>Academic Reading</h2><ul class="skill-facts"><li>60 minutes</li><li>3 passages &middot; 40 questions</li></ul><a class="btn gold skill-launch" id="launch-reading" href="reading.html">Start Academic Reading</a></article>
+<article class="skill-tile" data-skill="writing"><p class="skill-kicker">Writing</p><h2>Academic Writing</h2><ul class="skill-facts"><li>60 minutes</li><li>Task 1 (report) &middot; Task 2 (essay)</li></ul><a class="btn gold skill-launch" id="launch-writing" href="homework.html">Start Writing practice</a></article>
+<article class="skill-tile skill-speaking" data-skill="speaking">
+<p class="skill-kicker">Speaking</p><h2>Speaking</h2><ul class="skill-facts"><li>11&ndash;14 minutes</li><li>Parts 1, 2 and 3 with an examiner</li></ul>
+<div class="examiner-card" id="examiner-card">
+<div class="part-picker" role="group" aria-label="Choose Speaking part"><button type="button" class="part-btn" data-part="S1" aria-pressed="false">Part 1</button><button type="button" class="part-btn" data-part="S2" aria-pressed="true">Part 2</button><button type="button" class="part-btn" data-part="S3" aria-pressed="false">Part 3</button><button type="button" class="btn small" id="next-prompt">New prompt</button></div>
+<p class="examiner-label" id="examiner-label">Examiner card &middot; Part 2</p>
+<div class="prompt-card" id="prompt-card"><p id="prompt-text"></p></div>
+<label class="asg-label" id="pulse-assignment-label" hidden>Attach to assigned Speaking task: <select id="pulse-assignment"></select></label>
+<div class="timer-row"><button type="button" class="btn" id="prep-btn">Start 1-min prep timer</button><span class="meta" id="prep-out">Prep: 1:00</span><span class="meta" id="rec-out">Rec: 0:00 / 2:00</span></div>
+<div class="ctrl-row"><button type="button" class="btn gold" id="rec-btn">&#9679; Record (max 2 min)</button><a class="btn" id="dl-link" hidden>Download local copy</a></div>
+<p class="meta" id="listen-label" hidden>Listen back to your recording:</p>
+<audio id="player" controls preload="metadata" aria-label="Listen back to your recording" hidden></audio>
+<textarea id="notes" rows="2" maxlength="4000" placeholder="Optional self-notes or key vocabulary you used&hellip;"></textarea>
+<label class="consent"><input type="checkbox" id="consent"> <span>I agree that Mr Hisham can listen to my recording to give IELTS feedback.</span></label>
+<button type="button" class="btn gold" id="save-btn" disabled>Save to Back Office</button>
+<p class="status" id="speak-status" aria-live="polite">Read the card, click Record, listen back, tick the box, then Save to Back Office.</p>
+<p class="disclaimer">Your recording is kept so Mr Hisham can mark it. There is no automatic deletion schedule yet; you can ask for it to be deleted at any time.</p>
+</div>
+<div class="feedback-areas"><p class="meta"><strong>Mr Hisham gives feedback on:</strong></p><ul><li><strong>Content &amp; Flow</strong> (Fluency &amp; Coherence)</li><li><strong>Vocabulary</strong> (Lexical Resource)</li><li><strong>Grammar</strong> (Grammatical Range &amp; Accuracy)</li><li><strong>Articulation</strong> (Pronunciation)</li></ul><p class="disclaimer">Feedback is returned within 72 hours as tutor estimates, not official IELTS results.</p></div>
+</article>
+</div>
+</div>
+
+<aside class="pulse-right" aria-labelledby="pulse-progress-title">
+<h2 id="pulse-progress-title" class="pulse-h1">My IELTS Pulse <span aria-hidden="true">&#10084;&#65039;</span></h2>
+<div class="pulse-card ring-card"><div class="ring" id="progress-ring" role="img" aria-label="Plan progress"><span id="progress-pct">0%</span></div><div><p class="meta" id="progress-label">Plan progress</p><p id="progress-detail" class="small">Loading&hellip;</p></div></div>
+<div class="pulse-card"><h3>Band trajectory</h3><div id="trajectory" class="trajectory"></div><p class="disclaimer">Estimate only: this projected band path is an illustrative study-pace estimate. It assumes steady weekly completion of the planned tasks and tutor-marked feedback. It is not an official IELTS score and no score is guaranteed.</p></div>
+<div class="pulse-card"><h3>Latest tutor feedback</h3><div id="latest-feedback"><p class="small">Loading&hellip;</p></div></div>
+<button type="button" class="btn gold wide" data-goto="journey">Start My Journey &rarr;</button>
+</aside>
+</div>
+</section>
+
+<section class="pulse-panel" role="tabpanel" id="panel-career" aria-labelledby="tab-career" hidden>
+<h1 class="pulse-h1">What IELTS Means For You</h1>
+<p class="pulse-sub">Academic IELTS is accepted by universities and professional bodies worldwide as proof of English for study.</p>
+<div class="career-grid">
+<div class="pulse-card"><h3>Postgraduate study</h3><p>Universities in countries such as the UK, Canada and Australia commonly ask international applicants for an Academic IELTS result. Your target: <strong id="career-target">your tutor target</strong>.</p></div>
+<div class="pulse-card"><h3>Law and professional mobility</h3><p>For legal and academic careers, clear academic English matters for reading cases, writing arguments and speaking with precision. A strong band opens doors to international programmes and networks.</p></div>
+<div class="pulse-card"><h3>The four skills, one test</h3><p>IELTS Academic tests Listening, Reading, Writing and Speaking. Each skill gets a band from 0 to 9, and the overall band is the average of the four, rounded to the nearest half band.</p><p class="disclaimer">Source: IELTS.org (Academic test format).</p></div>
+<div class="pulse-card"><h3>Your band path</h3><p>From your baseline towards <strong>6.5</strong>, then <strong>7.0</strong>, <strong>7.5</strong> and <strong>8.0</strong>, one focused week at a time.</p></div>
+</div>
+<div class="pulse-card"><h3>A note from Mr Hisham</h3><p>[PLACEHOLDER: tutor personal career note]</p></div>
+</section>
+
+<section class="pulse-panel" role="tabpanel" id="panel-journey" aria-labelledby="tab-journey" hidden>
+<h1 class="pulse-h1">Start My Journey</h1>
+<p class="pulse-sub">Your 14-week step-by-step plan. Items you have already covered are left out.</p>
+<div class="journey-links"><a class="btn gold" href="journey.html?view=dashboard&amp;classic=1">Open full classic journey view (Today&rsquo;s Practice &amp; Assigned Exams)</a></div>
+<div class="pulse-card"><h3 id="plan-week-title">This week</h3><p class="small" id="plan-week-focus"></p><ul class="task-list" id="plan-tasks"><li class="small">Loading&hellip;</li></ul></div>
+<div class="pulse-card"><h3>Assigned Exams &amp; Practice</h3><ul class="task-list" id="assigned-list"><li class="small">Loading&hellip;</li></ul></div>
+</section>
+</div>
+</main>
+<footer class="pulse-foot"><p>Independent practice site, not affiliated with IELTS. <a href="privacy.html">Privacy</a></p></footer>
+<script type="module" src="auth.js"></script>
+<script type="module" src="pulse.js"></script>
+</body></html>

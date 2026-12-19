@@ -1,0 +1,53 @@
+import sys, threading, http.server, socketserver, functools, os
+from playwright.sync_api import sync_playwright
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+H = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
+class Q(socketserver.TCPServer): allow_reuse_address = True
+srv = Q(('127.0.0.1', 8765), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+res = []
+def ok(c, m):
+    res.append(bool(c)); print(('PASS ' if c else 'FAIL ') + m)
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    for w, h in [(375, 800), (768, 1024), (1024, 768), (1280, 900)]:
+        pg = b.new_page(viewport={'width': w, 'height': h})
+        errs = []
+        pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        r = pg.goto('http://127.0.0.1:8765/pulse.html?preview=1', wait_until='networkidle')
+        ok(r.status == 200, f'{w}px preview loads (HTTP {r.status})')
+        pg.wait_for_selector('#pulse-app:not([hidden])', timeout=8000)
+        tiles = pg.eval_on_selector_all('.skill-tile', 'els => els.map(e => e.dataset.skill)')
+        ok(tiles == ['listening', 'reading', 'writing', 'speaking'], f'{w}px four skill tiles {tiles}')
+        txt = pg.inner_text('body').lower()
+        ok('dashboard' not in txt, f'{w}px no visible "dashboard" wording')
+        ok('my ielts pulse' in txt, f'{w}px "My IELTS Pulse" shown')
+        tabs = pg.eval_on_selector_all('.pulse-tab', 'els => els.map(e => e.textContent.trim())')
+        ok(tabs == ['My IELTS Pulse', 'What IELTS Means For You', 'Start My Journey'], f'{w}px tabs {tabs}')
+        pg.click('#tab-career'); ok(pg.is_visible('#panel-career') and not pg.is_visible('#panel-pulse'), f'{w}px tab What IELTS Means For You opens')
+        pg.click('#tab-journey'); ok(pg.is_visible('#panel-journey') and pg.locator('#plan-tasks li').count() >= 1, f'{w}px tab Start My Journey opens with plan tasks')
+        pg.click('#tab-pulse'); ok(pg.is_visible('#panel-pulse'), f'{w}px tab My IELTS Pulse opens')
+        ok(len(pg.inner_text('#prompt-text')) > 20 and pg.is_visible('#rec-btn') and pg.is_visible('#save-btn'), f'{w}px Speaking examiner prompt + Record + Save controls')
+        pg.click('.part-btn[data-part="S1"]'); ok(pg.is_hidden('#prep-btn'), f'{w}px prep timer hidden for Part 1')
+        pg.click('.part-btn[data-part="S2"]'); ok(pg.is_visible('#prep-btn'), f'{w}px 1-min prep timer shown for Part 2')
+        ok('illustrative study-pace estimate' in txt, f'{w}px trajectory estimate disclaimer')
+        over = pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+        ok(over <= 0, f'{w}px no horizontal overflow ({over}px)')
+        if w in (768, 1024, 1280):
+            lb = pg.locator('.pulse-left').bounding_box(); rb = pg.locator('.pulse-right').bounding_box()
+            ok(rb['x'] >= lb['x'] + lb['width'] - 1, f'{w}px two-column layout (progress on right)')
+        ok(not errs, f'{w}px 0 console errors {errs[:3]}')
+        pg.screenshot(path=f'/workspace/pti-pulse-shots/pulse-{w}.png', full_page=True)
+        pg.close()
+    pg = b.new_page(viewport={'width': 1024, 'height': 768})
+    errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto('http://127.0.0.1:8765/pulse.html', wait_until='networkidle')
+    pg.wait_for_timeout(2500)
+    ok(pg.is_visible('#pulse-gate') and pg.is_hidden('#pulse-app'), 'signed-out visit shows the sign-in gate, not the personal page')
+    ok('sign in with your gmail' in pg.inner_text('#pulse-gate').lower(), 'signed-out gate asks to sign in with Gmail')
+    ok('dashboard' not in pg.inner_text('body').lower(), 'signed-out view has no visible "dashboard" wording')
+    ok(not errs, f'signed-out view 0 page errors {errs[:3]}')
+    b.close()
+srv.shutdown()
+print(f'\npulse check: {sum(res)}/{len(res)} passed')
+sys.exit(0 if all(res) else 1)
