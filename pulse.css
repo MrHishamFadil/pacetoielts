@@ -36,7 +36,10 @@
 .examiner-card textarea{width:100%;margin:8px 0;border:1px solid #e6e2da;border-radius:10px;padding:8px;font:inherit}
 .examiner-card audio{display:block;max-width:100%;margin:6px 0}
 .examiner-card audio[hidden]{display:none}
-.consent{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:.92rem}
+.consent{display:flex;flex-direction:row;align-items:center;gap:12px;min-height:48px;padding:10px 12px;margin:8px 0;border:1px solid #d8d3c8;border-radius:10px;background:#fff;font-size:.95rem;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:rgba(65,59,114,.15);user-select:none;-webkit-user-select:none}
+.consent input[type="checkbox"]{width:24px;height:24px;min-width:24px;min-height:24px;flex-shrink:0;margin:0;accent-color:#413b72;cursor:pointer}
+.consent.needs-tick{border:2px solid #b3261e;background:#fff4f2;box-shadow:0 0 0 3px rgba(179,38,30,.18)}
+#save-btn[aria-disabled="true"]{opacity:.8}
 .asg-label{display:block;margin:8px 0}
 .asg-label select{max-width:100%}
 .status{margin:8px 0 4px;font-size:.92rem}

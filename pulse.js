@@ -250,6 +250,7 @@ function renderProgress(d) {
 // ---------------- Speaking recorder (in tile) ----------------
 let part = 'S2', pIdx = { S1: 0, S2: 0, S3: 0 };
 let mr = null, chunks = [], recIv = null, recTo = null, prepIv = null, audioB64 = '', audioMime = '', recSec = 0, blobUrl = '', audioReady = false;
+let audioTooLarge = false, tooLargeMsg = '', saving = false;
 const fmtMS = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const curPrompt = () => { const list = PROMPTS[part]; return list[pIdx[part] % list.length]; };
 function syncPromptUi() {
@@ -268,8 +269,17 @@ $('prep-btn').addEventListener('click', () => {
   let left = 60; $('prep-btn').textContent = 'Stop prep timer'; $('prep-out').textContent = 'Prep: 1:00';
   prepIv = setInterval(() => { left--; $('prep-out').textContent = 'Prep: 0:' + String(Math.max(0, left)).padStart(2, '0'); if (left <= 0) { clearInterval(prepIv); prepIv = null; $('prep-btn').textContent = 'Start 1-min prep timer'; $('prep-out').textContent = 'Prep done \u2014 start speaking!'; } }, 1000);
 });
-const syncSave = () => { $('save-btn').disabled = !(audioReady && $('consent').checked); };
+// Save stays clickable at all times (a disabled button gives no feedback on iPad); it only explains what is missing.
+const syncSave = () => {
+  const b = $('save-btn');
+  b.disabled = saving;
+  const ready = !!audioB64 && $('consent').checked && !audioTooLarge;
+  b.setAttribute('aria-disabled', ready ? 'false' : 'true');
+  b.classList.toggle('is-ready', ready);
+  if ($('consent').checked) $('consent').closest('.consent').classList.remove('needs-tick');
+};
 $('consent').addEventListener('change', syncSave);
+$('consent').addEventListener('input', syncSave);
 
 function pickMime() {
   // iPadOS Safari records MP4/AAC; Chrome/Firefox record WebM/Opus. Try in order, then browser default.
@@ -279,10 +289,11 @@ function pickMime() {
 }
 function normMime(m) {
   m = String(m || '').split(';')[0].trim().toLowerCase();
-  if (m === 'audio/mp4' || m === 'audio/x-m4a' || m === 'audio/aac' || m === 'video/mp4') return 'audio/mp4';
-  if (m === 'audio/ogg') return 'audio/ogg';
-  if (m === 'audio/webm' || m === 'video/webm') return 'audio/webm';
-  return m || 'audio/mp4';
+  // Always returns a value accepted by the Firestore rule: audioMime in ['', 'audio/webm', 'audio/ogg', 'audio/mp4'].
+  if (m.includes('mp4') || m.includes('m4a') || m === 'audio/aac' || m === 'audio/x-aac') return 'audio/mp4';
+  if (m.includes('ogg') || m === 'audio/opus') return 'audio/ogg';
+  if (m.includes('webm')) return 'audio/webm';
+  return '';
 }
 
 $('rec-btn').addEventListener('click', async () => {
@@ -290,7 +301,7 @@ $('rec-btn').addEventListener('click', async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const ty = pickMime();
-    const opts = { audioBitsPerSecond: 16000 }; if (ty) opts.mimeType = ty;
+    const opts = { audioBitsPerSecond: 24000 }; if (ty) opts.mimeType = ty; // ~24 kbps speech keeps long takes under the Back Office size limit
     try { mr = new MediaRecorder(stream, opts); } catch (_) { mr = new MediaRecorder(stream); }
     chunks = []; recSec = 0;
     const limit = PART_LIMITS[part];
@@ -309,11 +320,19 @@ $('rec-btn').addEventListener('click', async () => {
       const dl = $('dl-link'); dl.href = blobUrl; dl.download = 'my-speaking-practice.' + (audioMime === 'audio/mp4' ? 'm4a' : audioMime === 'audio/ogg' ? 'ogg' : 'webm'); dl.hidden = false;
       $('listen-label').hidden = false;
       const b64 = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '').split(',')[1] || ''); fr.onerror = () => res(''); fr.readAsDataURL(bl); });
-      if (!b64 || b64.length > 900000) { audioB64 = ''; audioReady = false; $('speak-status').textContent = 'This recording is too large to save. You can still listen back or download it.'; }
+      audioTooLarge = false; tooLargeMsg = '';
+      if (!b64) { audioB64 = ''; audioReady = false; $('speak-status').textContent = 'No audio was captured. Please record again.'; }
+      else if (b64.length > 900000) {
+        audioB64 = ''; audioReady = false; audioTooLarge = true;
+        const kb = Math.round(b64.length * 3 / 4 / 1024);
+        tooLargeMsg = 'This recording is ' + kb + ' KB (' + fmtMS(recSec) + ' long), over the 650 KB Back Office limit. Tap Download local copy to keep it, or record a shorter take (~60–90 seconds).';
+        $('speak-status').textContent = tooLargeMsg;
+      }
       else { audioB64 = b64; audioReady = true; $('speak-status').textContent = 'Recording ready. Listen back, tick the consent box, then Save to Back Office.'; }
       syncSave();
     };
-    mr.start(1000);
+    // No timeslice: on iPadOS Safari mr.start(1000) can produce fragmented MP4 chunks. One final chunk is requested on stop().
+    mr.start();
     $('rec-btn').textContent = '\u25a0 Stop recording';
     recIv = setInterval(() => { recSec++; $('rec-out').textContent = 'Rec: ' + fmtMS(recSec) + ' / ' + fmtMS(limit); }, 1000);
     recTo = setTimeout(() => { if (mr && mr.state === 'recording') mr.stop(); }, limit * 1000);
@@ -322,12 +341,22 @@ $('rec-btn').addEventListener('click', async () => {
 
 $('save-btn').addEventListener('click', async () => {
   const st = $('speak-status');
-  if (!audioB64) { st.textContent = 'Please record your answer first.'; return; }
-  if (!$('consent').checked) { st.textContent = 'Please tick the consent box before saving.'; return; }
+  if (saving) return;
+  const consentLabel = $('consent').closest('.consent');
+  if (audioTooLarge) { st.textContent = tooLargeMsg; return; }
+  if (!audioB64) { st.textContent = 'Please record your answer first, then tick the consent box and tap Save to Back Office.'; return; }
+  if (!$('consent').checked) {
+    st.textContent = 'Please tick the consent box (the box above this button) before saving.';
+    consentLabel.classList.add('needs-tick');
+    try { $('consent').focus({ preventScroll: true }); } catch (_) { $('consent').focus(); }
+    consentLabel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return;
+  }
+  consentLabel.classList.remove('needs-tick');
   if (PREVIEW) { st.textContent = 'Preview mode: nothing is saved. Sign in on pacetoielts.com to save recordings.'; return; }
   if (!currentUser || !customHome) { st.textContent = 'Please sign in with your Gmail to save your recording.'; return; }
   const user = currentUser, db = getFirestore(getApp()), now = Date.now();
-  $('save-btn').disabled = true; st.textContent = 'Saving to Mr Hisham\u2019s Back Office\u2026';
+  saving = true; $('save-btn').disabled = true; st.textContent = 'Saving to Mr Hisham\u2019s Back Office\u2026';
   try {
     const partNo = { S1: 1, S2: 2, S3: 3 }[part] || 2;
     const base = user.uid + '_w' + weekNo(now) + '_speaking_p' + partNo;
@@ -335,23 +364,35 @@ $('save-btn').addEventListener('click', async () => {
     const used = new Set(); let listed = false;
     try { const mine = await getDocs(query(collection(db, 'submissions'), where('uid', '==', user.uid))); mine.docs.forEach((d) => used.add(d.id)); listed = true; }
     catch (_) { try { for (const id of takeIds) { const s = await getDoc(doc(db, 'submissions', id)); if (s.exists()) used.add(id); } listed = true; } catch (_) {} }
-    const targetId = listed ? takeIds.find((id) => !used.has(id)) : base;
+    // Live rules accept only the weekly id {uid}_w{week}_speaking; the staged (per-part) rules also accept {uid}_w{week}_speaking_p1|p2|p3(_1|_2).
+    // Try free per-part takes first, then fall back to the weekly id, so saving works whichever rules version is live.
+    const weeklyId = user.uid + '_w' + weekNo(now) + '_speaking';
+    const candidates = (listed ? takeIds.filter((id) => !used.has(id)) : [base]).concat(listed && used.has(weeklyId) ? [] : [weeklyId]);
+    const targetId = candidates[0];
     if (!targetId) { st.textContent = 'All 3 takes for Part ' + partNo + ' are used this week (next weekly slot opens ' + nextWeekDate(now) + '). Your recording is safe on this device: use Download local copy.'; return; }
     const sel = $('pulse-assignment');
     const chosen = !$('pulse-assignment-label').hidden && sel.value && sel.value.length <= 40 ? sel.value : '';
     const tk = (await user.getIdTokenResult()).claims;
     const textVal = $('notes').value.trim().slice(0, 4000);
     const p = curPrompt();
-    await setDoc(doc(db, 'submissions', targetId), {
-      uid: user.uid, name: tk.name || user.displayName || '', assignmentId: chosen, kind: 'speaking', task: part,
+    const payload = {
+      uid: user.uid, name: typeof tk.name === 'string' ? tk.name : '', assignmentId: chosen, kind: 'speaking', task: part,
       prompt: (p.part + ': ' + p.text).slice(0, 2000), text: textVal, words: (textVal.match(/\S+/g) || []).length,
       timeSec: Math.min(36000, Math.max(1, recSec)), audio: audioB64, audioMime, link: '', createdAt: serverTimestamp()
-    });
-    st.textContent = 'Saved to Mr Hisham\u2019s Back Office (Part ' + partNo + ', take ' + (takeIds.indexOf(targetId) + 1) + ' of 3 this week). Feedback is returned within 72 hours.';
+    };
+    let savedId = '';
+    let lastErr = null;
+    for (const cid of candidates) {
+      try { await setDoc(doc(db, 'submissions', cid), payload); savedId = cid; break; }
+      catch (e) { lastErr = e; if (!(e && e.code === 'permission-denied')) throw e; }
+    }
+    if (!savedId) throw lastErr || Object.assign(new Error('refused'), { code: 'permission-denied' });
+    st.textContent = 'Saved to Mr Hisham\u2019s Back Office (Part ' + partNo + (takeIds.includes(savedId) ? ', take ' + (takeIds.indexOf(savedId) + 1) + ' of 3 this week' : '') + '). Feedback is returned within 72 hours.';
     audioReady = false; $('consent').checked = false;
   } catch (e) {
-    st.textContent = (e && e.code === 'permission-denied') ? 'This recording could not be saved (all takes for this part may be used this week). Use Download local copy to keep it.' : 'Could not save right now. Please check your connection and try again.';
-  } finally { syncSave(); }
+    const code = e && e.code ? ' [' + e.code + ']' : '';
+    st.textContent = ((e && e.code === 'permission-denied') ? 'This recording could not be saved (this week\u2019s Speaking slots may already be used). Use Download local copy to keep it, and tell Mr Hisham.' : 'Could not save right now. Please check your connection and try again.') + code;
+  } finally { saving = false; $('save-btn').disabled = false; syncSave(); }
 });
 syncPromptUi();
 

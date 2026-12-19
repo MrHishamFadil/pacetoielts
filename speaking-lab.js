@@ -15,6 +15,7 @@ const PROMPTS = [
 const WEEK_MS = 6048e5, WEEK0 = 2484e5;
 const weekNo = ms => Math.floor((ms - WEEK0) / WEEK_MS);
 const subId = (uid, now) => uid + '_w' + weekNo(now) + '_speaking';
+const normMime = m => { m = String(m || '').split(';')[0].trim().toLowerCase(); if (m.includes('mp4') || m.includes('m4a') || m.includes('aac')) return 'audio/mp4'; if (m.includes('ogg') || m === 'audio/opus') return 'audio/ogg'; if (m.includes('webm')) return 'audio/webm'; return ''; };
 const nextWeekDate = now => new Date(WEEK0 + (weekNo(now) + 1) * WEEK_MS).toLocaleDateString('en-GB', { timeZone: 'Asia/Riyadh', weekday: 'long', day: 'numeric', month: 'long' });
 
 const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = String(x); return e; };
@@ -154,14 +155,26 @@ function buildSpeakingLab() {
 
   const consentWrap = mk('label', 'speaking-consent');
   consentWrap.style.display = 'flex';
-  consentWrap.style.gap = '8px';
-  consentWrap.style.alignItems = 'flex-start';
+  consentWrap.style.gap = '12px';
+  consentWrap.style.alignItems = 'center';
+  consentWrap.style.minHeight = '48px';
+  consentWrap.style.padding = '10px 12px';
+  consentWrap.style.border = '1px solid #d8d3c8';
+  consentWrap.style.borderRadius = '10px';
+  consentWrap.style.background = '#fff';
+  consentWrap.style.cursor = 'pointer';
+  consentWrap.style.touchAction = 'manipulation';
   consentWrap.style.margin = '10px 0';
   consentWrap.style.fontSize = '0.92rem';
   const consentBox = mk('input');
   consentBox.type = 'checkbox';
   consentBox.id = 'speaking-lab-consent';
-  consentBox.style.marginTop = '3px';
+  consentBox.style.width = '24px';
+  consentBox.style.height = '24px';
+  consentBox.style.minWidth = '24px';
+  consentBox.style.flexShrink = '0';
+  consentBox.style.margin = '0';
+  consentBox.style.accentColor = '#413b72';
   consentWrap.append(consentBox, mk('span', null, 'I consent to Mr Hisham reviewing my audio recording for IELTS feedback; recordings can be removed anytime via Privacy or Admin'));
   const retentionNote = mk('p', 'disclaimer', 'Privacy: your recording is stored only so Mr Hisham can analyse it and return feedback. It is kept for tutor marking only. There is no automatic deletion schedule yet, so it stays until it is deleted; you can ask for it to be deleted at any time, including sooner, via the Privacy page contact or by asking Mr Hisham (Admin). Local practice recordings never leave your device unless you submit them.');
   const feedbackTarget = mk('p', 'disclaimer speaking-feedback-target');
@@ -170,13 +183,19 @@ function buildSpeakingLab() {
 
   const submitBtn = mk('button', 'btn gold', 'Submit to Speaking Lab (72h feedback)');
   submitBtn.id = 'speaking-lab-submit';
-  submitBtn.disabled = true;
-  let audioReady = false;
-  const syncSubmit = () => { submitBtn.disabled = !(audioReady && consentBox.checked); };
-  consentBox.onchange = () => {
+  // Submit stays clickable (a disabled button gives no feedback on iPad); the click handler explains what is missing.
+  let audioReady = false, audioTooLarge = false, tooLargeMsg = '', submitting = false;
+  const syncSubmit = () => {
+    submitBtn.disabled = submitting;
+    submitBtn.setAttribute('aria-disabled', (audioReady && consentBox.checked) ? 'false' : 'true');
+    if (consentBox.checked) consentWrap.style.borderColor = '#d8d3c8';
+  };
+  const onConsent = () => {
     syncSubmit();
     if (audioReady && !consentBox.checked) statusMsg.textContent = 'Tick the consent box above to enable submission to the Speaking Lab.';
   };
+  consentBox.onchange = onConsent;
+  consentBox.oninput = onConsent;
   const fmtTarget = ms => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' (Riyadh time)';
   const statusMsg = mk('p', 'disclaimer', 'Record your response above, listen back, then submit for lab analysis.');
 
@@ -189,7 +208,10 @@ function buildSpeakingLab() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const types = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'];
       const ty = types.find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x)) || '';
-      mr = new MediaRecorder(stream, { mimeType: ty, audioBitsPerSecond: 16000 });
+      const opts = { audioBitsPerSecond: 16000 };
+      if (ty) opts.mimeType = ty;
+      try { mr = new MediaRecorder(stream, opts); }
+      catch (_) { try { mr = ty ? new MediaRecorder(stream, { mimeType: ty }) : new MediaRecorder(stream); } catch (_) { mr = new MediaRecorder(stream); } }
       chunks = [];
       recSec = 0;
       const limit = limitOf();
@@ -199,11 +221,12 @@ function buildSpeakingLab() {
         clearInterval(recIv); clearTimeout(recTo);
         stream.getTracks().forEach(t => t.stop());
         recBtn.textContent = '● Record again (max ' + Math.round(limitOf() / 60) + ' min)';
-        const bl = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+        const rawType = mr.mimeType || (chunks[0] && chunks[0].type) || ty || '';
+        const bl = new Blob(chunks, { type: rawType || undefined });
         if (blobUrl) URL.revokeObjectURL(blobUrl);
         blobUrl = URL.createObjectURL(bl);
         player.src = blobUrl;
-        audioMime = (mr.mimeType || 'audio/webm').split(';')[0];
+        audioMime = normMime(rawType);
         const ext = audioMime === 'audio/ogg' ? 'ogg' : audioMime === 'audio/mp4' ? 'm4a' : 'webm';
         dlLink.href = blobUrl;
         dlLink.download = 'speaking-lab-practice.' + ext;
@@ -214,11 +237,16 @@ function buildSpeakingLab() {
           fr.readAsDataURL(bl);
         });
         listenLabel.hidden = false;
-        if (b64.length > 900000) {
+        audioTooLarge = false; tooLargeMsg = '';
+        if (!b64 || b64.length > 900000) {
           audioB64 = '';
           audioReady = false;
           syncSubmit();
-          statusMsg.textContent = 'This recording is too large to submit. You can still listen back or download it locally; please record a slightly shorter take.';
+          if (b64) {
+            audioTooLarge = true;
+            tooLargeMsg = 'This recording is ' + Math.round(b64.length * 3 / 4 / 1024) + ' KB (' + fmtMS(recSec) + ' long), over the 650 KB Back Office limit. Tap Download local copy to keep it, or record a shorter take (~60–90 seconds).';
+          }
+          statusMsg.textContent = b64 ? tooLargeMsg : 'No audio was captured. Please record again.';
         } else {
           audioB64 = b64;
           audioReady = true;
@@ -239,14 +267,22 @@ function buildSpeakingLab() {
   };
 
   submitBtn.onclick = async () => {
+    if (submitting) return;
+    if (audioTooLarge) { statusMsg.textContent = tooLargeMsg; return; }
     if (!audioB64) { statusMsg.textContent = 'Please record your answer first.'; return; }
-    if (!consentBox.checked) { statusMsg.textContent = 'Please tick the consent box before submitting your recording.'; syncSubmit(); return; }
+    if (!consentBox.checked) {
+      statusMsg.textContent = 'Please tick the consent box above before submitting your recording.';
+      consentWrap.style.borderColor = '#b3261e';
+      try { consentBox.focus({ preventScroll: true }); } catch (_) { consentBox.focus(); }
+      syncSubmit(); return;
+    }
     if (!getApps().length) { statusMsg.textContent = 'Please sign in with Google at the top of the page to submit to the Speaking Lab.'; return; }
     const auth = getAuth(getApp());
     const user = auth.currentUser;
     if (!user) { statusMsg.textContent = 'Please sign in with Google to submit your recording to Mr Hisham’s Speaking Lab.'; return; }
     const db = getFirestore(getApp());
     const now = Date.now();
+    submitting = true;
     submitBtn.disabled = true;
     statusMsg.textContent = 'Uploading to Mr Hisham’s Speaking Lab…';
     try {
@@ -269,8 +305,13 @@ function buildSpeakingLab() {
           listed = true;
         } catch (_) { listed = false; }
       }
-      const targetId = listed ? takeIds.find(id => !used.has(id)) : partBase;
+      // Live rules accept only the weekly id {uid}_w{week}_speaking; staged rules also accept per-part ids.
+      // Try free per-part takes first, then fall back to the weekly id, so submitting works whichever rules version is live.
+      const weeklyId = subId(user.uid, now);
+      const candidates = (listed ? takeIds.filter(id => !used.has(id)) : [partBase]).concat(listed && used.has(weeklyId) ? [] : [weeklyId]);
+      const targetId = candidates[0];
       if (!targetId) {
+        submitting = false;
         syncSubmit();
         statusMsg.textContent = 'All 3 takes for Part ' + partNo + ' are used this week (next weekly slot opens ' + nextWeekDate(now) + '). Your recording is safe on this device: use Download local copy to keep this take or send it to Mr Hisham.';
         return;
@@ -280,9 +321,9 @@ function buildSpeakingLab() {
       const tk = (await user.getIdTokenResult()).claims;
       const textVal = notes.value.trim().slice(0, 4000);
       const words = (textVal.match(/\S+/g) || []).length;
-      await setDoc(doc(db, 'submissions', targetId), {
+      const payload = {
         uid: user.uid,
-        name: tk.name || user.displayName || '',
+        name: typeof tk.name === 'string' ? tk.name : '',
         assignmentId: chosenAssignment,
         kind: 'speaking',
         task: p.task,
@@ -294,20 +335,30 @@ function buildSpeakingLab() {
         audioMime,
         link: '',
         createdAt: serverTimestamp()
-      });
+      };
+      let savedId = '';
+      let lastErr = null;
+      for (const cid of candidates) {
+        try { await setDoc(doc(db, 'submissions', cid), payload); savedId = cid; break; }
+        catch (e) { lastErr = e; if (!(e && e.code === 'permission-denied')) throw e; }
+      }
+      if (!savedId) throw lastErr || Object.assign(new Error('refused'), { code: 'permission-denied' });
       const targetMs = Date.now() + 72 * 3600 * 1000;
-      const takeNo = takeIds.indexOf(targetId) + 1;
-      statusMsg.textContent = 'Submitted to Mr Hisham’s Speaking Lab (Part ' + partNo + ', take ' + takeNo + ' of 3 this week) — feedback returned within 72 hours. You can keep recording locally for extra fluency practice.';
+      const takeNo = takeIds.indexOf(savedId) + 1;
+      statusMsg.textContent = 'Submitted to Mr Hisham’s Speaking Lab (Part ' + partNo + (takeNo ? ', take ' + takeNo + ' of 3 this week' : '') + ') — feedback returned within 72 hours. You can keep recording locally for extra fluency practice.';
       feedbackTarget.textContent = '72-hour feedback target: by ' + fmtTarget(targetMs) + '.';
       feedbackTarget.hidden = false;
       audioReady = false;
       consentBox.checked = false;
+      submitting = false;
       syncSubmit();
     } catch (e) {
+      submitting = false;
       syncSubmit(); // never leave Submit stuck disabled after a refused or failed submission
-      statusMsg.textContent = (e && e.code === 'permission-denied')
+      const codeSuffix = (e && e.code ? ' [' + e.code + ']' : '');
+      statusMsg.textContent = ((e && e.code === 'permission-denied')
         ? 'This Speaking submission could not be saved. This may happen if all 3 takes for this part are already used this week (next weekly slot opens ' + nextWeekDate(now) + '), or if per-part Speaking saving is not enabled on the site yet. Your recording is safe on this device: use Download local copy to keep this take or send it to Mr Hisham.'
-        : 'Could not submit right now. Please check your connection and try again.';
+        : 'Could not submit right now. Please check your connection and try again.') + codeSuffix;
     }
   };
 
