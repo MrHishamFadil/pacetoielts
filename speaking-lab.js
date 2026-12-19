@@ -394,18 +394,30 @@ function buildSpeakingLab() {
 }
 
 function tryMount() {
-  if (document.querySelector('main .wrap.content')) {
+  // auth.js replaces main.innerHTML asynchronously after Google sign-in.
+  // Never mount into the sign-in placeholder: that DOM will be discarded.
+  const main = document.querySelector('main');
+  if (!main || main.hasAttribute('data-gated')) return false;
+  if (!document.getElementById('speaking-lab')) {
     buildSpeakingLab();
-    return true;
+    const user = getApps().length ? getAuth(getApp()).currentUser : null;
+    if (user && window.PTI_LOAD_SPEAKING_ASSIGNMENTS) {
+      window.PTI_LOAD_SPEAKING_ASSIGNMENTS(user);
+    }
   }
-  return false;
+  return !!document.getElementById('speaking-lab');
 }
 
+// Listen on document: auth.js emits these non-bubbling events there.
+// Wait for the actual content-loaded event instead of guessing a network delay.
+document.addEventListener('iyp-content', tryMount);
+document.addEventListener('iyp-auth', tryMount);
 if (!tryMount()) {
   const obs = new MutationObserver(() => { if (tryMount()) obs.disconnect(); });
-  obs.observe(document.documentElement, { childList: true, subtree: true });
+  obs.observe(document.documentElement, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ['data-gated']
+  });
 }
-window.addEventListener('iyp-auth', () => { setTimeout(tryMount, 300); });
 if (getApps().length) {
-  onAuthStateChanged(getAuth(getApp()), (user) => { setTimeout(tryMount, 300); setTimeout(() => { if (document.getElementById('speaking-lab-assignment') && window.PTI_LOAD_SPEAKING_ASSIGNMENTS) window.PTI_LOAD_SPEAKING_ASSIGNMENTS(user); }, 350); });
+  onAuthStateChanged(getAuth(getApp()), () => tryMount());
 }
