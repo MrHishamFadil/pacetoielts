@@ -1,0 +1,43 @@
+{
+  "_note": "Structural audit snapshot of the gated Firestore content/{page} exam documents (counts + SHA-256 only; no question text or answer keys, which stay behind the sign-in gate). Refresh by re-reading Firestore and recomputing.",
+  "exams": {
+    "reading-test-4": {
+      "contentSha256": "5219d242d3a5acb923208f0a8af844e848868c9c13c06c5476e93d60223dae97",
+      "contentChars": 24450,
+      "tagCount": 40,
+      "answerCount": 40,
+      "questionCount": 40,
+      "answersNonEmpty": true,
+      "transcriptCount": 0,
+      "transcriptsHidden": true,
+      "audioSources": []
+    },
+    "reading-test-5": {
+      "contentSha256": "0d06d1411eb385e7c1ee097ddbeb5182cb2d46aed28d3ef59f5367a46fa99ee8",
+      "contentChars": 23634,
+      "tagCount": 40,
+      "answerCount": 40,
+      "questionCount": 40,
+      "answersNonEmpty": true,
+      "transcriptCount": 0,
+      "transcriptsHidden": true,
+      "audioSources": []
+    },
+    "listening-test-4": {
+      "contentSha256": "c2acbadd48bc35e944b12c2a2cd5273c1000b79add310e9a7616ca729ae6c895",
+      "contentChars": 22427,
+      "tagCount": 40,
+      "answerCount": 40,
+      "questionCount": 40,
+      "answersNonEmpty": true,
+      "transcriptCount": 4,
+      "transcriptsHidden": true,
+      "audioSources": [
+        "audio/listening-test-4-p1.mp3",
+        "audio/listening-test-4-p2.mp3",
+        "audio/listening-test-4-p3.mp3",
+        "audio/listening-test-4-p4.mp3"
+      ]
+    }
+  }
+}

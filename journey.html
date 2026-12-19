@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com; frame-src https://pacetoielts.firebaseapp.com https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>My IELTS Journey — Free Guided Start &amp; Study Roadmap | Pace to IELTS</title>
+  <meta name="description" content="Start your IELTS journey with an interactive overview, exam selector, guided skill question with instant feedback, and a personal study roadmap. No account needed to begin.">
+  <link rel="canonical" href="https://pacetoielts.com/journey.html">
+  <link rel="icon" href="img/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="stylesheet" href="journey.css">
+  <script defer src="journey-data.js"></script>
+  <script defer src="journey-engine.js"></script>
+  <script defer src="journey.js"></script>
+  <script type="module" src="auth.js"></script>
+  <script type="module" src="journey-student.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#screen">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html"><span class="brand-dot" aria-hidden="true"></span>Pace to IELTS.</a>
+
+      <nav class="header-nav" aria-label="Primary navigation">
+        <a href="index.html">Home</a>
+        <a href="journey.html" aria-current="page">My journey</a>
+        <a href="diagnostic.html" data-track-link="diagnostic" data-academic-label="Diagnostic">Diagnostic</a>
+        <a href="reading.html" data-track-link="practice" data-academic-label="Practice">Practice</a>
+        <a href="how-marking-works.html" data-track-link="feedback" data-academic-label="Tutor feedback">Tutor feedback</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="pill-btn" id="open-dashboard-btn">My dashboard</button>
+        <button type="button" class="pill-btn coach-trigger" id="open-coach-btn">Ask Mr Hisham</button>
+        <div id="authbox"><button class="gbtn" data-login>Continue with Google</button></div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="personal-practice-mount" hidden></div>
+
+    <div id="controls" class="journey-controls" hidden>
+      <button type="button" class="ctrl-btn" id="back">← Back</button>
+      <div class="step-tracker">
+        <span class="step-tracker-label" id="step-label">My journey</span>
+        <div class="step-dots" id="step-dots" aria-label="Journey progress"></div>
+      </div>
+      <button type="button" class="ctrl-btn" id="reset">Restart</button>
+    </div>
+
+    <div id="screen" tabindex="-1"></div>
+
+    <noscript>
+      <div class="surface-card">
+        <h1>Enable JavaScript for the interactive IELTS journey</h1>
+        <p>You can still explore <a href="index.html">Pace to IELTS practice tests</a> or read the <a href="faq.html">IELTS FAQ</a>.</p>
+      </div>
+    </noscript>
+  </main>
+
+  <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
+
+  <!-- "Ask Mr Hisham" Rules-Based Study Coach Drawer (P12) -->
+  <div id="coach-backdrop" class="coach-backdrop" hidden></div>
+  <aside id="coach-drawer" class="coach-drawer" aria-label="Ask Mr Hisham study coach" hidden>
+    <div class="coach-head">
+      <div>
+        <strong>Ask Mr Hisham</strong>
+        <div style="font-size:0.78rem;opacity:0.88">IELTS Study Coach</div>
+      </div>
+      <button type="button" class="exp-btn" id="close-coach-btn" aria-label="Close study coach">Close ✕</button>
+    </div>
+    <div class="coach-disclosure">Automated study guide based on Mr Hisham’s IELTS notes (not live tutor chat).</div>
+    <div class="coach-body" id="coach-messages"></div>
+    <form class="coach-form" id="coach-form">
+      <label class="skip-link" for="coach-input">Ask a study question</label>
+      <input id="coach-input" type="text" placeholder="Ask about TFNG, distractors, Task 2…" autocomplete="off">
+      <button type="submit" class="pill-btn coach-trigger">Ask</button>
+    </form>
+  </aside>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>Pace to IELTS · Independent IELTS Academic practice (not affiliated with British Council, IDP, or Cambridge).</span>
+      <div class="footer-links">
+        <a href="index.html">All practice</a>
+        <a href="diagnostic.html" data-track-link="diagnostic" data-academic-label="Free diagnostic">Free diagnostic</a>
+        <a href="https://ielts.org/take-a-test/test-types" target="_blank" rel="noopener">Official IELTS test types ↗</a>
+        <a href="privacy.html">Privacy</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,22 @@
+--- security-staged/firestore.rules.backup-20261219	2026-12-19 12:38:32.084364054 +0300
++++ security-staged/firestore.rules.staged	2026-12-19 12:57:55.768556988 +0300
+@@ -183,13 +183,18 @@
+     // Week = Sunday 00:00 to Saturday 23:59 Asia/Riyadh (UTC+3). 248400000 ms = Sunday 4 Jan 1970 00:00 Riyadh.
+     function feedbackWeek() { return (request.time.toMillis() - 248400000) / 604800000; }  // int / int truncates; always positive, so this is the floor
+     // Submissions: student creates own (immutable); tutor reads. The id is {uid}_w{week}_{kind}, so a second one that week already exists and is refused.
++    // STAGED (not deployed): Speaking may also use per-part ids {uid}_w{week}_speaking_p1|p2|p3 with an optional take suffix _1 or _2, so each part allows exactly 3 takes per week (plain, _1, _2) = at most 9 per-part Speaking documents per student per week.
+     match /submissions/{sid} {
+       allow get, list: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+       allow update: if false;
+       allow delete: if isAdmin();
+       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+         && request.resource.data.kind in ['writing', 'speaking']
+-        && sid == request.auth.uid + '_w' + string(feedbackWeek()) + '_' + request.resource.data.kind
++        && (
++          sid == request.auth.uid + '_w' + string(feedbackWeek()) + '_' + request.resource.data.kind
++          || (request.resource.data.kind == 'speaking'
++              && sid.matches('^' + request.auth.uid + '_w' + string(feedbackWeek()) + '_speaking_p[123](_[12])?$'))
++        )
+         && only(request.resource.data, ['uid', 'name', 'assignmentId', 'kind', 'task', 'prompt', 'text', 'words', 'timeSec', 'audio', 'audioMime', 'link', 'createdAt'])
+         && request.resource.data.name == tok('name')
+         && str(request.resource.data.assignmentId, 0, 40)
