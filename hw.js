@@ -57,19 +57,19 @@ function form(c,kind,task,prompt,aid){const f=mk('div','subform');let t0=Date.no
   f.append(mk('p',null,TASKS[task]),timer);const ta=mk('textarea');ta.rows=kind==='writing'?14:4;ta.maxLength=10000;ta.placeholder=kind==='writing'?'Type your answer here':'Optional notes or a transcript';
   const wc=mk('p','wc','0 words');ta.oninput=()=>{const n=(ta.value.trim().match(/\S+/g)||[]).length;wc.textContent=`${n} words`+(task==='W1'&&n<150?' (aim for 150+)':task==='W2'&&n<250?' (aim for 250+)':'');};f.append(ta,wc);
   let audio='',mime='';const msg=mk('p');
-  if(kind==='speaking'){const rec=mk('button',null,'\u25cf Record (max 2 min)'),pl=mk('audio');pl.controls=true;const lk=mk('input','ans-in');lk.placeholder='Or paste a https:// link to your recording';lk.maxLength=300;f.append(rec,pl,lk);f.dataset.link='';
+  if(kind==='speaking'){const rec=mk('button',null,'\u25cf Record (max 5 min)'),pl=mk('audio');pl.controls=true;const lk=mk('input','ans-in');lk.placeholder='Or paste a https:// link to your recording';lk.maxLength=300;f.append(rec,pl,lk);f.dataset.link='';
     let mr,chunks=[],to;rec.onclick=async()=>{if(mr&&mr.state==='recording'){mr.stop();return;}
       try{const st=await navigator.mediaDevices.getUserMedia({audio:true});const types=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'];const ty=types.find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x))||'';
-        mr=new MediaRecorder(st,{mimeType:ty,audioBitsPerSecond:24000});chunks=[];mr.ondataavailable=e=>chunks.push(e.data);
+        mr=new MediaRecorder(st,{mimeType:ty,audioBitsPerSecond:16000});chunks=[];mr.ondataavailable=e=>chunks.push(e.data);
         mr.onstop=async()=>{clearTimeout(to);st.getTracks().forEach(t=>t.stop());rec.textContent='\u25cf Record again';const bl=new Blob(chunks,{type:mr.mimeType});pl.src=URL.createObjectURL(bl);
           mime=mr.mimeType.split(';')[0];const b64=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(',')[1]);fr.readAsDataURL(bl);});
-          if(b64.length>900000){audio='';msg.textContent='Recording too long to save. Please keep it under 2 minutes.';}else{audio=b64;msg.textContent='Recording ready ('+Math.round(b64.length/1365)+' KB).';}};
-        mr.start();rec.textContent='\u25a0 Stop';to=setTimeout(()=>mr.state==='recording'&&mr.stop(),120000);}catch(e){msg.textContent='Microphone not available. You can paste a link or type notes instead.';}};
+          if(b64.length>900000){audio='';msg.textContent='Recording too long to save. Please keep it under 5 minutes.';}else{audio=b64;msg.textContent='Recording ready ('+Math.round(b64.length/1365)+' KB).';}};
+        mr.start();rec.textContent='\u25a0 Stop';to=setTimeout(()=>mr.state==='recording'&&mr.stop(),300000);}catch(e){msg.textContent='Microphone not available. You can paste a link or type notes instead.';}};
     f.linkInput=lk;}
   const sb=mk('button','gold','Submit');sb.onclick=async()=>{const words=(ta.value.trim().match(/\S+/g)||[]).length;const lnk=f.linkInput?f.linkInput.value.trim():'';
     if(lnk&&!/^https:\/\/[^ <>"]+$/.test(lnk)){msg.textContent='Links must start with https://';return;}
     if(!ta.value.trim()&&!audio&&!lnk){msg.textContent='Nothing to submit yet.';return;}
     const now=Date.now();if(usedThisWeek(S,kind,now)){msg.replaceChildren(limitNote(kind,now));return;}
     sb.disabled=true;try{const tk=(await u.getIdTokenResult()).claims;await setDoc(doc(db,'submissions',subId(u.uid,kind,now)),{uid:u.uid,name:tk.name||'',assignmentId:aid,kind,task,prompt:String(prompt||'').slice(0,2000),text:ta.value.slice(0,10000),words,timeSec:Math.min(36000,Math.round((Date.now()-t0)/1000)),audio,audioMime:audio?mime:'',link:lnk,createdAt:serverTimestamp()});
-      clearInterval(iv);msg.textContent='Submitted. Tutor feedback is returned within 3 working days.';setTimeout(load,800);}catch(e){sb.disabled=false;msg.textContent=e&&e.code==='permission-denied'?`Could not submit. If you've already sent a ${kind==='writing'?'Writing':'Speaking'} task this week, you can send another from ${nextWeekDate(now)}. Otherwise check your device's date and time, then try again.`:'Could not submit. Please try again.';}};
+      clearInterval(iv);msg.textContent='Submitted. Tutor feedback is returned within 72 hours.';setTimeout(load,800);}catch(e){sb.disabled=false;msg.textContent=e&&e.code==='permission-denied'?`Could not submit. If you've already sent a ${kind==='writing'?'Writing':'Speaking'} task this week, you can send another from ${nextWeekDate(now)}. Otherwise check your device's date and time, then try again.`:'Could not submit. Please try again.';}};
   f.append(sb,msg);c.append(f);}

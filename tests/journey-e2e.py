@@ -490,7 +490,7 @@ def main():
         check("dashboard-assigned-status-badges-and-dates",
               len(rows) == 3 and by["Reading Test 5"]["s"] == "To do" and by["Speaking mock Part 2"]["s"] == "Submitted" and by["Listening Test 4"]["s"] == "Marked"
               and "Due 26 Dec" in by["Reading Test 5"]["txt"] and "Due 27 Dec" in by["Speaking mock Part 2"]["txt"] and "Assigned 19 Dec" in by["Listening Test 4"]["txt"]
-              and by["Speaking mock Part 2"]["href"] == "speaking.html#speaking-lab"
+              and by["Speaking mock Part 2"]["href"] == "speaking.html?assignment=s2#speaking-lab"
               and "listen back" in by["Speaking mock Part 2"]["txt"].lower(),
               str(rows)[:300])
         c.close()
@@ -501,8 +501,8 @@ def main():
         page.on("pageerror", lambda e: l_errs.append(str(e)))
         page.goto(f"{BASE}/speaking.html", wait_until="domcontentloaded")
         page.wait_for_selector("#speaking-lab", timeout=15000)
-        sel = page.locator("#speaking-lab select")
-        opts = page.evaluate("Array.from(document.querySelectorAll('#speaking-lab select option')).map(o => o.textContent)")
+        sel = page.locator("#speaking-lab select:not(#speaking-lab-assignment)")
+        opts = page.evaluate("Array.from(document.querySelectorAll('#speaking-lab select:not(#speaking-lab-assignment) option')).map(o => o.textContent)")
         def pick(prefix):
             idx = next(i for i, o in enumerate(opts) if o.startswith(prefix))
             sel.select_option(str(idx))

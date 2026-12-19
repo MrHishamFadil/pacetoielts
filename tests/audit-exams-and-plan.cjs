@@ -143,10 +143,11 @@ ok(jJs.includes('visibleAsg = (studentData.assignments || []).filter(a => isTrac
 ok(jJs.includes('pp-status-badge') && jJs.includes("'To do'") && jJs.includes("'Submitted'") && jJs.includes("'Marked'"), 'Assigned Exams list shows To do / Submitted / Marked status badges');
 const slJs = fs.readFileSync(path.join(ROOT, 'speaking-lab.js'), 'utf8');
 ok(slJs.includes('S1: 300, S2: 120, S3: 300') && slJs.includes('audioBitsPerSecond: 16000'), 'Speaking Lab allows Part 1/3 up to 5 min and Part 2 up to 2 min at 16 kbps');
-ok(slJs.includes('const targetId = subId(user.uid, now);') && !/targetId = subId\(user\.uid, now\) \+/.test(slJs), 'Speaking Lab keeps the rules-compatible weekly submission id');
+ok(slJs.includes("const partBase = subId(user.uid, now) + '_p' + partNo;"), 'Speaking Lab saves per-part submission ids ({uid}_w{week}_speaking_p1|p2|p3)');
+ok(slJs.includes('assignmentId: chosenAssignment'), 'Speaking Lab attaches the selected Speaking assignment id');
 ok(slJs.includes('prepBtn.hidden = !isP2'), 'Speaking Lab shows the 1-minute prep timer for Part 2 only');
 ok(!slJs.includes('no longer than needed'), 'Speaking Lab retention wording is concrete');
-ok(admJs.includes('Tutor Estimate (not an official IELTS score)'), 'admin.js Speaking marking labels overall band as Tutor Estimate');
+ok(admJs.includes('Tutor estimate (not an official IELTS result)'), 'admin.js Speaking marking labels overall band as tutor estimate');
 ok((jJs.match(/isTrackCompatible\(/g) || []).length >= 4, 'isTrackCompatible applied across pending assignments, suggestions and the daily pack');
 ok(/x\.href \|\| x\.link/.test(jsJs), 'journey-student.js reads the assignment link field used by admin assignments');
 const DISC = 'illustrative study-pace estimate';

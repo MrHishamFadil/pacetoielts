@@ -1,0 +1,249 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true;
+    }
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email in ['hisham.abdelfadil2@gmail.com', 'hisham.abdelfadil@gmail.com'];
+    }
+    function tok(k) { return request.auth.token.get(k, ''); }
+    function profileMatchesToken(d) {
+      return d.keys().hasOnly(['displayName', 'email', 'photoURL', 'firstSeen', 'lastSeen', 'archived', 'archivedAt'])
+        && d.keys().hasAll(['displayName', 'email', 'photoURL', 'firstSeen', 'lastSeen'])
+        && d.displayName == tok('name') && d.email == request.auth.token.email
+        && d.photoURL == tok('picture') && d.lastSeen == request.time;
+    }
+    function validAttempt(uid, d) {
+      return d.keys().hasOnly(['uid', 'section', 'score', 'max', 'pct', 'timeSec', 'given', 'correct', 'results', 'tags', 'date'])
+        && d.keys().hasAll(['uid', 'section', 'score', 'max', 'pct', 'timeSec', 'given', 'correct', 'results', 'date'])
+        && (!('tags' in d) || (d.tags is string && d.tags.matches('^[A-Z0-9,-]{0,400}$')))
+        && d.uid == uid
+        && d.section is string && d.section.matches('^(reading_passage[1-3]|listening_section[1-6]|[a-z0-9-]{2,30}_drill[1-3]|pt-l1-t1_(listening[1-4]|reading[1-3])|vocabulary_v([1-9]|10)-(match|gap|mcq|pick))$')
+        && d.max is int && d.max > 0 && d.max <= 40
+        && d.score is int && d.score >= 0 && d.score <= d.max
+        && d.pct is int && d.pct >= 0 && d.pct <= 100
+        && d.timeSec is int && d.timeSec >= 0 && d.timeSec <= 36000
+        && d.given is string && d.given.size() <= 2000
+        && d.correct is string && d.correct.size() <= 4000
+        && d.results is string && d.results.size() == d.max && d.results.matches('^[01]+$')
+        && d.date == request.time;
+    }
+    function tags() { return ['L-PRED','L-KEY','L-DETAIL','L-DIST','L-OPIN','L-SPELL','R-PREV','R-PRED','R-SKIM','R-SCAN','R-INT','R-PARA','R-COH','R-OPIN','W1-OV','W1-FEAT','W1-COMP','W1-TREND','W1-PREC','W1-PASS','W2-QAN','W2-POS','W2-IDEA','W2-COH','W2-LR','W2-GRA','S-FLU','S-COH','S-LR','S-GRA','S-PRON','S-EXT','S-P3DISC','V-MEAN','V-USE']; }
+    function band(b) { return b is number && b in [0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7,7.5,8,8.5,9]; }
+    function page(s) { return s is string && s.matches('^([a-z0-9-]{1,40}[.]html(#[a-z0-9-]{1,30})?)?$'); }
+    function myClassId() {
+      return exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/members/$(request.auth.uid)).data.classId : '__none__';
+    }
+    function only(d, k) { return d.keys().hasOnly(k) && d.keys().hasAll(k); }
+    function str(s, mn, mx) { return s is string && s.size() >= mn && s.size() <= mx; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function validScore(d) {
+      return d.keys().hasOnly(['score', 'total', 'title', 'date'])
+        && d.keys().hasAll(['score', 'total', 'title', 'date'])
+        && d.total is int && d.total > 0 && d.total <= 40
+        && d.score is int && d.score >= 0 && d.score <= d.total
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.date is timestamp && d.date == request.time;
+    }
+    // Practice content: signed-in Google users; FAQ, Band scores and Tips are public. Never writable from clients.
+    match /content/{page} {
+      allow get: if signedIn() || page in ['faq', 'band-scores', 'tips'];
+      allow list, create, update, delete: if false;
+    }
+    // Profile: owner writes, values must equal the signed token; admin read-only.
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(uid) && profileMatchesToken(request.resource.data)
+        && request.resource.data.firstSeen == request.time
+        && !('archived' in request.resource.data)
+        && !('archivedAt' in request.resource.data);
+      allow update: if isOwner(uid) && profileMatchesToken(request.resource.data)
+        && request.resource.data.firstSeen == resource.data.firstSeen
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['displayName', 'email', 'photoURL', 'firstSeen', 'lastSeen']);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archived', 'archivedAt'])
+        && request.resource.data.archived is bool
+        && (request.resource.data.archived == false
+            || (request.resource.data.archivedAt is timestamp
+                && request.resource.data.archivedAt == request.time));
+      allow delete: if isAdmin();
+    }
+    // Pace Paths plan: student writes only their own users/{uid}/plan/current; tutor reads.
+    match /users/{uid}/plan/{pid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow delete: if isAdmin();
+      allow create, update: if isOwner(uid) && pid == 'current'
+        && request.resource.data.keys().hasAll(['path', 'pace', 'examDate', 'startedAt'])
+        && request.resource.data.keys().hasOnly(['path', 'pace', 'examDate', 'startedAt', 'weeklyMinutes', 'notBooked'])
+        && (!('weeklyMinutes' in request.resource.data) || (request.resource.data.weeklyMinutes is int
+            && request.resource.data.weeklyMinutes >= 0 && request.resource.data.weeklyMinutes <= 3000))
+        && (!('notBooked' in request.resource.data) || request.resource.data.notBooked is bool)
+        && request.resource.data.path in ['p6', 'p7', 'p7plus']
+        && request.resource.data.pace in ['light', 'standard', 'intensive']
+        && request.resource.data.examDate is string
+        && request.resource.data.examDate.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$')
+        && request.resource.data.startedAt == request.time;
+    }
+    match /{path=**}/plan/{pid} { allow read: if isAdmin(); }
+    // Attempt history: immutable, owner create/read; admin read (incl. collection group).
+    match /users/{uid}/attempts/{aid} {
+      allow get, list: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && validAttempt(uid, request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    match /{path=**}/attempts/{aid} {
+      allow read: if isAdmin();
+    }
+    // Per-user progress: owner only, fixed set of 9 section ids, strict schema.
+    match /users/{uid}/scores/{sid} {
+      allow get, list: if isOwner(uid) || isAdmin();
+      allow delete: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid)
+        && sid.matches('^(reading_passage[1-3]|listening_section[1-6]|[a-z0-9-]{2,30}_drill[1-3]|pt-l1-t1_(listening[1-4]|reading[1-3])|vocabulary_v([1-9]|10)-(match|gap|mcq|pick))$')
+        && validScore(request.resource.data);
+    }
+    // Mistake log: owner create/read/delete; tutor read. The owner may add reviewedAt once (server time); nothing else ever changes.
+    match /users/{uid}/mistakes/{mid} {
+      allow get, list: if isOwner(uid) || isAdmin();
+      allow delete: if isOwner(uid) || isAdmin();
+      allow update: if isOwner(uid) && !('reviewedAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reviewedAt'])
+        && request.resource.data.reviewedAt == request.time;
+      allow create: if isOwner(uid) && only(request.resource.data, ['section', 'q', 'tag', 'cause', 'given', 'correct', 'date'])
+        && request.resource.data.section is string
+        && request.resource.data.section.matches('^(reading_passage[1-3]|listening_section[1-6]|[a-z0-9-]{2,30}_drill[1-3]|pt-l1-t1_(listening[1-4]|reading[1-3])|vocabulary_v([1-9]|10)-(match|gap|mcq|pick))$')
+        && request.resource.data.q is int && request.resource.data.q >= 1 && request.resource.data.q <= 40
+        && request.resource.data.tag in tags()
+        && request.resource.data.cause in ['', 'distractor', 'spelling', 'plural', 'number', 'attitude', 'paraphrase', 'word-form']
+        && str(request.resource.data.given, 0, 80) && str(request.resource.data.correct, 0, 120)
+        && request.resource.data.date == request.time;
+    }
+    match /{path=**}/mistakes/{mid} { allow read: if isAdmin(); }
+    // Classes and join codes: tutor-managed.
+    match /classes/{cid} {
+      allow get: if isAdmin() || (signedIn() && (cid == 'all' || myClassId() == cid));
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin() && only(request.resource.data, ['name', 'code', 'createdAt'])
+        && str(request.resource.data.name, 1, 80) && request.resource.data.code is string
+        && request.resource.data.code.matches('^[A-Z0-9]{6}$') && request.resource.data.createdAt is timestamp;
+    }
+    match /joinCodes/{code} {
+      allow get: if signedIn();
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin() && code.matches('^[A-Z0-9]{6}$') && only(request.resource.data, ['classId'])
+        && request.resource.data.classId != 'all'
+        && exists(/databases/$(database)/documents/classes/$(request.resource.data.classId))
+        && get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.code == code;
+    }
+    match /members/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list, delete: if isAdmin();
+      // Default class: any signed-in user may join 'all' without a code.
+      allow create, update: if isOwner(uid) && only(request.resource.data, ['classId', 'code', 'joinedAt'])
+        && request.resource.data.classId == 'all' && request.resource.data.code == ''
+        && request.resource.data.joinedAt == request.time;
+      allow create, update: if isOwner(uid) && only(request.resource.data, ['classId', 'code', 'joinedAt'])
+        && request.resource.data.code is string && request.resource.data.code.matches('^[A-Z0-9]{6}$')
+        && exists(/databases/$(database)/documents/joinCodes/$(request.resource.data.code))
+        && get(/databases/$(database)/documents/joinCodes/$(request.resource.data.code)).data.classId == request.resource.data.classId
+        && request.resource.data.joinedAt == request.time;
+    }
+    // Assignments: tutor writes; a student reads their own (by uid or verified email) or their class's.
+    match /assignments/{aid} {
+      allow get, list: if isAdmin() || (signedIn() && (resource.data.studentUid == request.auth.uid
+        || resource.data.classId == 'all'
+        || (resource.data.classId != '' && resource.data.classId == myClassId())
+        || resource.data.studentEmail == request.auth.token.email.lower()));
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['title', 'kind', 'link', 'prompt', 'task', 'classId', 'studentUid', 'studentEmail', 'due', 'createdAt'])
+        && request.resource.data.keys().hasAll(['title', 'kind', 'link', 'prompt', 'task', 'classId', 'studentUid', 'due', 'createdAt'])
+        && (!('studentEmail' in request.resource.data) || (str(request.resource.data.studentEmail, 0, 254)
+          && request.resource.data.studentEmail == request.resource.data.studentEmail.lower()
+          && request.resource.data.studentEmail.matches('^$|^[^@ ]+@[^@ ]+[.][^@ ]+$')))
+        && str(request.resource.data.title, 1, 120)
+        && request.resource.data.kind in ['lesson', 'mock', 'writing', 'speaking']
+        && page(request.resource.data.link) && str(request.resource.data.prompt, 0, 2000)
+        && request.resource.data.task in ['', 'W1', 'W2', 'S1', 'S2', 'S3']
+        && str(request.resource.data.classId, 0, 40) && str(request.resource.data.studentUid, 0, 128)
+        && (request.resource.data.classId != '' || request.resource.data.studentUid != ''
+          || request.resource.data.get('studentEmail', '') != '')
+        && request.resource.data.due is timestamp && request.resource.data.createdAt == request.time;
+    }
+    // Tutor-feedback limit: one Writing and one Speaking submission per student per week.
+    // Week = Sunday 00:00 to Saturday 23:59 Asia/Riyadh (UTC+3). 248400000 ms = Sunday 4 Jan 1970 00:00 Riyadh.
+    function feedbackWeek() { return (request.time.toMillis() - 248400000) / 604800000; }  // int / int truncates; always positive, so this is the floor
+    // Submissions: student creates own (immutable); tutor reads. The id is {uid}_w{week}_{kind}, so a second one that week already exists and is refused.
+    // STAGED (not deployed): Speaking may also use per-part ids {uid}_w{week}_speaking_p1|p2|p3 with an optional _<session> suffix (a-z0-9, 1-20 chars) so full Parts 1-3 mocks and repeat practices can be saved as separate documents.
+    match /submissions/{sid} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow update: if false;
+      allow delete: if isAdmin();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.kind in ['writing', 'speaking']
+        && (
+          sid == request.auth.uid + '_w' + string(feedbackWeek()) + '_' + request.resource.data.kind
+          || (request.resource.data.kind == 'speaking'
+              && sid.matches('^' + request.auth.uid + '_w' + string(feedbackWeek()) + '_speaking_p[123](_[a-z0-9]{1,20})?$'))
+        )
+        && only(request.resource.data, ['uid', 'name', 'assignmentId', 'kind', 'task', 'prompt', 'text', 'words', 'timeSec', 'audio', 'audioMime', 'link', 'createdAt'])
+        && request.resource.data.name == tok('name')
+        && str(request.resource.data.assignmentId, 0, 40)
+        && request.resource.data.kind in ['writing', 'speaking']
+        && request.resource.data.task in ['W1', 'W2', 'S1', 'S2', 'S3']
+        && str(request.resource.data.prompt, 0, 2000) && str(request.resource.data.text, 0, 10000)
+        && request.resource.data.words is int && request.resource.data.words >= 0 && request.resource.data.words <= 3000
+        && request.resource.data.timeSec is int && request.resource.data.timeSec >= 0 && request.resource.data.timeSec <= 36000
+        && str(request.resource.data.audio, 0, 900000)
+        && request.resource.data.audioMime in ['', 'audio/webm', 'audio/ogg', 'audio/mp4']
+        && str(request.resource.data.link, 0, 300) && request.resource.data.link.matches('^(https://[^ <>"]+)?$')
+        && (request.resource.data.text != '' || request.resource.data.audio != '' || request.resource.data.link != '')
+        && request.resource.data.createdAt == request.time;
+    }
+    // Feedback: tutor-write-only; the student reads their own.
+    match /feedback/{sid} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && only(request.resource.data, ['uid', 'c1', 'c2', 'c3', 'c4', 'overall', 'comments', 'labels', 'nextLesson', 'markedAt'])
+        && exists(/databases/$(database)/documents/submissions/$(sid))
+        && request.resource.data.uid == get(/databases/$(database)/documents/submissions/$(sid)).data.uid
+        && band(request.resource.data.c1) && band(request.resource.data.c2) && band(request.resource.data.c3)
+        && band(request.resource.data.c4) && band(request.resource.data.overall)
+        && str(request.resource.data.comments, 0, 6000)
+        && request.resource.data.labels is list && request.resource.data.labels.size() <= 12
+        && request.resource.data.labels.hasOnly(tags())
+        && page(request.resource.data.nextLesson)
+        && request.resource.data.markedAt == request.time;
+    }
+    // Tutor-only lesson notes, answer keys and transcripts (written by admin tooling only).
+    match /tutorLessons/{id} {
+      allow get, list: if isAdmin();
+      allow write: if false;
+    }
+    // Site settings: anyone may read (pages hide sections); only tutors write.
+    match /settings/{id} {
+      allow get: if id == 'site';
+      allow list, delete: if false;
+      allow create, update: if isAdmin() && id == 'site'
+        && only(request.resource.data, ['hidden', 'updatedAt'])
+        && request.resource.data.hidden is list && request.resource.data.hidden.size() <= 30
+        && request.resource.data.hidden.hasOnly(['reading','listening','writing','speaking','vocabulary','lessons','band-scores','study-plan','mocks','diagnostic','faq','tips'])
+        && request.resource.data.updatedAt == request.time;
+    }
+    match /{path=**}/scores/{sid} { allow read: if isAdmin(); }
+    // Everything else is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

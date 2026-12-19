@@ -563,7 +563,7 @@
                   const st = statusOf(a);
                   const dateTxt = a.due ? 'Due ' + formatShortDate(a.due) : (a.createdAt ? 'Assigned ' + formatShortDate(a.createdAt) : '');
                   const speaking = a.kind === 'speaking';
-                  const href = speaking ? 'speaking.html#speaking-lab' : a.href;
+                  const href = speaking ? 'speaking.html' + (a.id ? '?assignment=' + encodeURIComponent(a.id) : '') + '#speaking-lab' : a.href;
                   return `
                   <li class="pp-assigned-item" data-status="${esc(st)}">
                     <div>

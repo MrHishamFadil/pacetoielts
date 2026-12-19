@@ -63,17 +63,23 @@ window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
 
     if (getApps().length > 0) {
       const db = getFirestore(getApp());
-      const [asgStudent, asgAll, planSnap, misSnap, subSnap, fbSnap] = await Promise.all([
+      // Assignment query parity with hw.js: studentUid, classId == 'all', the student's own class, and verified studentEmail.
+      const memSnap = await getDoc(doc(db, 'members', user.uid)).catch(() => null);
+      const classId = memSnap && typeof memSnap.exists === 'function' && memSnap.exists() ? String(memSnap.data().classId || '') : '';
+      const emailLc = String(user.email || '').toLowerCase();
+      const [asgStudent, asgAll, planSnap, misSnap, subSnap, fbSnap, asgClass, asgEmail] = await Promise.all([
         getDocs(query(collection(db, 'assignments'), where('studentUid', '==', user.uid))).catch((e) => { noteFail('assignments')(e); return { docs: [] }; }),
         getDocs(query(collection(db, 'assignments'), where('classId', '==', 'all'))).catch((e) => { noteFail('assignments')(e); return { docs: [] }; }),
         getDoc(doc(db, 'users', user.uid, 'plan', 'tutor')).catch((e) => { noteFail('plan')(e); return null; }),
         getDocs(collection(db, 'users', user.uid, 'mistakes')).catch((e) => { noteFail('mistakes')(e); return { docs: [] }; }),
         getDocs(query(collection(db, 'submissions'), where('uid', '==', user.uid))).catch(() => ({ docs: [] })),
-        getDocs(query(collection(db, 'feedback'), where('uid', '==', user.uid))).catch(() => ({ docs: [], failed: true }))
+        getDocs(query(collection(db, 'feedback'), where('uid', '==', user.uid))).catch(() => ({ docs: [], failed: true })),
+        classId && classId !== 'all' ? getDocs(query(collection(db, 'assignments'), where('classId', '==', classId))).catch(() => ({ docs: [] })) : Promise.resolve({ docs: [] }),
+        emailLc && user.emailVerified ? getDocs(query(collection(db, 'assignments'), where('studentEmail', '==', emailLc))).catch(() => ({ docs: [] })) : Promise.resolve({ docs: [] })
       ]);
 
       const seen = new Set();
-      for (const snap of [asgStudent, asgAll]) {
+      for (const snap of [asgStudent, asgAll, asgClass, asgEmail]) {
         for (const d of (snap.docs || [])) {
           if (seen.has(d.id)) continue;
           seen.add(d.id);
@@ -123,7 +129,8 @@ window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
       const subs = (typeof submissions !== 'undefined' ? submissions : []).filter(sb => sb.assignmentId && sb.assignmentId === a.id);
       const marked = typeof markedIds !== 'undefined' && subs.some(sb => markedIds.has(sb.id));
       a.submitted = subs.length > 0;
-      a.status = marked ? 'Marked' : ((subs.length > 0 || a.done) ? 'Submitted' : 'To do');
+      const ws = a.kind === 'writing' || a.kind === 'speaking';
+      a.status = marked ? 'Marked' : ((subs.length > 0 || (!ws && a.done)) ? 'Submitted' : 'To do');
     }
 
     return {

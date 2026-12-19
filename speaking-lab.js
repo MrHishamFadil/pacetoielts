@@ -1,7 +1,7 @@
 // Pace to IELTS — Inline Speaking Lab Recorder (client-side size cap for Firestore document limits, 72-hour lab feedback)
 import { getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, setDoc, getDocs, collection, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, getDocs, collection, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const PROMPTS = [
   { id: 'S2-LAW1', task: 'S2', part: 'Part 2 Cue Card (Law & Policy)', text: 'Describe a law or public regulation in your country that you believe has had a positive impact. You should say: what the law is, why it was introduced, how it affects daily life, and explain why you consider it effective.' },
@@ -45,6 +45,42 @@ function buildSpeakingLab() {
     sel.append(o);
   });
   selLabel.append(sel);
+
+  // Attach this recording to an assigned Speaking task so the assignment shows Submitted (not stuck at To do).
+  const asgLabel = mk('label', null, 'Attach to assigned Speaking task: ');
+  asgLabel.id = 'speaking-lab-assignment-label';
+  const asgSel = mk('select');
+  asgSel.id = 'speaking-lab-assignment';
+  asgSel.style.maxWidth = '100%';
+  asgSel.append(mk('option', null, 'No assignment (free practice)'));
+  asgSel.options[0].value = '';
+  asgLabel.append(asgSel);
+  asgLabel.hidden = true;
+    window.PTI_LOAD_SPEAKING_ASSIGNMENTS = async function (user) {
+    if (!user || !getApps().length) { asgLabel.hidden = true; return; }
+    try {
+      const db = getFirestore(getApp());
+      const mem = await getDoc(doc(db, 'members', user.uid)).catch(() => null);
+      const classId = mem && typeof mem.exists === 'function' && mem.exists() ? (mem.data().classId || '') : '';
+      const qs = [
+        getDocs(query(collection(db, 'assignments'), where('studentUid', '==', user.uid))).catch(() => ({ docs: [] })),
+        getDocs(query(collection(db, 'assignments'), where('classId', '==', 'all'))).catch(() => ({ docs: [] }))
+      ];
+      if (classId && classId !== 'all') qs.push(getDocs(query(collection(db, 'assignments'), where('classId', '==', classId))).catch(() => ({ docs: [] })));
+      const em = String(user.email || '').toLowerCase();
+      if (em && user.emailVerified) qs.push(getDocs(query(collection(db, 'assignments'), where('studentEmail', '==', em))).catch(() => ({ docs: [] })));
+      const snaps = await Promise.all(qs);
+      const map = new Map();
+      snaps.forEach(sn => (sn.docs || []).forEach(d => { const x = d.data() || {}; if (x.kind === 'speaking') map.set(d.id, { id: d.id, title: x.title || 'Speaking assignment', task: x.task || '' }); }));
+      speakingAssignments = Array.from(map.values()).filter(a => a.id.length <= 40);
+      while (asgSel.options.length > 1) asgSel.remove(1);
+      speakingAssignments.forEach(a => { const o = mk('option', null, a.title); o.value = a.id; asgSel.append(o); });
+      const wanted = new URLSearchParams(location.search).get('assignment');
+      if (wanted && speakingAssignments.some(a => a.id === wanted)) asgSel.value = wanted;
+      else if (speakingAssignments.length === 1) asgSel.value = speakingAssignments[0].id;
+      asgLabel.hidden = speakingAssignments.length === 0;
+    } catch (_) { asgLabel.hidden = true; }
+  }
 
   const promptBox = mk('div', 'card');
   promptBox.style.background = 'rgba(0,0,0,0.03)';
@@ -213,8 +249,17 @@ function buildSpeakingLab() {
     submitBtn.disabled = true;
     statusMsg.textContent = 'Uploading to Mr Hisham’s Speaking Lab…';
     try {
-      // Rules-compatible: submissions must use the weekly document id (uid_w{week}_speaking).
-      const targetId = subId(user.uid, now);
+      // Per-part Speaking documents: {uid}_w{week}_speaking_p1|p2|p3, with a short session suffix for repeat
+      // practices of the same part in the same week. Requires the staged Firestore rules update (security-staged/).
+      const partNo = ({ S1: 1, S2: 2, S3: 3 })[(PROMPTS[Number(sel.value)] || PROMPTS[0]).task] || 2;
+      const partBase = subId(user.uid, now) + '_p' + partNo;
+      let targetId = partBase;
+      try {
+        const mine = await getDocs(query(collection(db, 'submissions'), where('uid', '==', user.uid)));
+        const ids = new Set(mine.docs.map(d => d.id));
+        if (ids.has(partBase)) targetId = partBase + '_' + now.toString(36);
+      } catch (_) { /* listing unavailable: use the base per-part id */ }
+      const chosenAssignment = asgSel && !asgLabel.hidden ? String(asgSel.value || '') : '';
       const p = PROMPTS[Number(sel.value)] || PROMPTS[0];
       const tk = (await user.getIdTokenResult()).claims;
       const textVal = notes.value.trim().slice(0, 4000);
@@ -222,7 +267,7 @@ function buildSpeakingLab() {
       await setDoc(doc(db, 'submissions', targetId), {
         uid: user.uid,
         name: tk.name || user.displayName || '',
-        assignmentId: '',
+        assignmentId: chosenAssignment,
         kind: 'speaking',
         task: p.task,
         prompt: (p.part + ': ' + p.text).slice(0, 2000),
@@ -240,6 +285,7 @@ function buildSpeakingLab() {
       feedbackTarget.hidden = false;
       audioReady = false;
       consentBox.checked = false;
+      syncSubmit();
     } catch (e) {
       syncSubmit(); // never leave Submit stuck disabled after a refused or failed submission
       statusMsg.textContent = (e && e.code === 'permission-denied')
@@ -249,7 +295,7 @@ function buildSpeakingLab() {
   };
 
   ctrlBar.append(recBtn, dlLink, submitBtn);
-  sec.append(selLabel, promptBox, timerBar, ctrlBar, listenLabel, player, notes, consentWrap, retentionNote, statusMsg, feedbackTarget);
+  sec.append(selLabel, asgLabel, promptBox, timerBar, ctrlBar, listenLabel, player, notes, consentWrap, retentionNote, statusMsg, feedbackTarget);
   host.prepend(sec);
 }
 
@@ -267,5 +313,5 @@ if (!tryMount()) {
 }
 window.addEventListener('iyp-auth', () => { setTimeout(tryMount, 300); });
 if (getApps().length) {
-  onAuthStateChanged(getAuth(getApp()), () => { setTimeout(tryMount, 300); });
+  onAuthStateChanged(getAuth(getApp()), (user) => { setTimeout(tryMount, 300); setTimeout(() => { if (document.getElementById('speaking-lab-assignment') && window.PTI_LOAD_SPEAKING_ASSIGNMENTS) window.PTI_LOAD_SPEAKING_ASSIGNMENTS(user); }, 350); });
 }
