@@ -571,7 +571,7 @@
                       <div style="font-size:0.78rem;opacity:0.85">${esc(dateTxt)}${dateTxt ? ' · ' : ''}<span class="pp-status-badge" style="display:inline-block;padding:1px 8px;border-radius:999px;font-weight:700;${statusStyle(st)}">${esc(st)}</span></div>
                       ${speaking ? '<div style="font-size:0.76rem;opacity:0.8">Prompt → record → listen back → submit → receive your feedback</div>' : ''}
                     </div>
-                    <a href="${esc(href)}" style="font-weight:700">${st === 'To do' ? 'Open →' : 'Review →'}</a>
+                    <a href="${esc(href)}" style="font-weight:700">${st === 'To do' || String(st).startsWith('In progress') ? 'Open →' : 'Review →'}</a>
                   </li>
                 `; }).join('') + '</ul>'
               : '<p style="margin:8px 0 0;font-size:0.88rem;opacity:0.9">Check <a href="homework.html">My Homework</a> or <a href="lessons.html">Tutor Lessons</a> for any new assignments from Mr Hisham.</p>'}

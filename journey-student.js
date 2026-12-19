@@ -21,6 +21,21 @@ function assignmentFlagDone(x) {
 // (or submitted the writing/speaking task) after it was created. Assignments never store a score themselves.
 const PAGE_DRILLS = {'reading':3,'listening':6,'writing-task1-overview':3,'writing-task1-data':3,'writing-task1-process':3,'writing-task2-structure':3,'listening-note-completion':3,'listening-multiple-choice':3,'listening-matching':3,'listening-map-labelling':3,'listening-sentence-completion':3,'listening-distractors':2,'reading-tfng':3,'reading-headings':3,'reading-matching-info':3,'reading-completion':3,'reading-multiple-choice':3,'reading-short-answer':2};
 function sectionPage(section) { const s = String(section || '').toLowerCase(); const i = s.lastIndexOf('_'); return i > 0 ? s.slice(0, i) : s; }
+// Full 3-part Speaking mock: partsRequired === 3, or id/title/type naming Parts 1-3 or a full mock.
+function isFullSpeakingMock(a) {
+  if (!a || a.kind !== 'speaking') return false;
+  if (Number(a.partsRequired) === 3) return true;
+  const blob = [a.id, a.title, a.type].map(v => String(v || '')).join(' ').toLowerCase();
+  return /parts?\s*1\s*(?:-|–|—|to|&|\+|,)\s*(?:2\s*(?:-|–|—|to|&|\+|,)\s*)?3\b/.test(blob) || /\bfull[-\s]*(?:speaking[-\s]*)?mock\b/.test(blob);
+}
+// Which Speaking part a submission belongs to: per-part id suffix (_speaking_p1|p2|p3, optional _1/_2 take), else task S1/S2/S3.
+function speakingPartOf(sb) {
+  const m = String(sb.id || '').match(/_speaking_p([123])(?:_[12])?$/);
+  if (m) return Number(m[1]);
+  const t = String(sb.task || '').toUpperCase();
+  return t === 'S1' ? 1 : t === 'S2' ? 2 : t === 'S3' ? 3 : 0;
+}
+
 function markAssignmentsDoneFromHistory(assignments, attempts, scores, submissions) {
   for (const a of assignments) {
     if (a.done) { a.completed = true; continue; }
@@ -91,13 +106,16 @@ window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
             due: toDateIso(x.due),
             createdAt: toDateIso(x.createdAt),
             kind: x.kind || x.skill || 'practice',
+            task: x.task || '',
+            type: x.type || '',
+            partsRequired: Number(x.partsRequired) || 0,
             // Completion flags stored on the assignment itself (if any). Attempt-based completion is inferred below.
             done: assignmentFlagDone(x)
           });
         }
       }
       assignments.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
-      var submissions = ((subSnap && subSnap.docs) || []).map(d => ({ id: d.id, assignmentId: (d.data() || {}).assignmentId || '' }));
+      var submissions = ((subSnap && subSnap.docs) || []).map(d => ({ id: d.id, assignmentId: (d.data() || {}).assignmentId || '', task: (d.data() || {}).task || '' }));
       var markedIds = new Set(((fbSnap && fbSnap.docs) || []).map(d => d.id));
 
       if (planSnap && typeof planSnap.exists === 'function' && planSnap.exists()) {
@@ -131,6 +149,25 @@ window.PTI_LOAD_STUDENT_PRACTICE = async function (user) {
       a.submitted = subs.length > 0;
       const ws = a.kind === 'writing' || a.kind === 'speaking';
       a.status = marked ? 'Marked' : ((subs.length > 0 || (!ws && a.done)) ? 'Submitted' : 'To do');
+      // ChatGPT: a full 3-part Speaking mock is Submitted only when Parts 1, 2 and 3 are all submitted,
+      // and Marked only when all three parts have tutor feedback.
+      if (isFullSpeakingMock(a)) {
+        const parts = new Set(), markedParts = new Set();
+        let unknown = 0;
+        for (const sb of subs) {
+          const p = speakingPartOf(sb);
+          if (p) { parts.add(p); if (typeof markedIds !== 'undefined' && markedIds.has(sb.id)) markedParts.add(p); }
+          else unknown++;
+        }
+        const n = Math.min(3, parts.size + (parts.size < 3 && unknown ? 1 : 0));
+        a.speakingPartsDone = n;
+        if (markedParts.size === 3) a.status = 'Marked';
+        else if (parts.size === 3) a.status = 'Submitted';
+        else if (n > 0) a.status = 'In progress (' + n + '/3)';
+        else a.status = 'To do';
+        a.submitted = parts.size === 3;
+        if (parts.size < 3) { a.done = false; a.completed = false; }
+      }
     }
 
     return {

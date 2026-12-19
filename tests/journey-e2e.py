@@ -521,6 +521,131 @@ def main():
         check("speaking-lab-limits-zero-pageerrors", len(l_errs) == 0, str(l_errs))
         ctx.close()
 
+
+        # 8. Speaking Lab assignment dropdown + assignmentId on submit (stubbed Firebase, synthetic student)
+        import json as _json2
+        STUB_UID = "stub-student"
+
+        def stub_modules(pg, data):
+            js = lambda body: {"status": 200, "content_type": "application/javascript", "body": body}
+            pg.add_init_script("window.__STUB = " + _json2.dumps(data) + "; window.__WRITES = [];")
+            pg.route("https://www.gstatic.com/firebasejs/**/firebase-app.js", lambda r: r.fulfill(**js(
+                "export const initializeApp=()=>({});export const getApp=()=>({});export const getApps=()=>[{}];")))
+            pg.route("https://www.gstatic.com/firebasejs/**/firebase-auth.js", lambda r: r.fulfill(**js(
+                "const U={uid:'" + STUB_UID + "',email:'student@example.invalid',emailVerified:true,displayName:'Sample Learner',"
+                "getIdTokenResult:async()=>({claims:{name:'Sample Learner',email:'student@example.invalid'}})};"
+                "const A={currentUser:U};export const getAuth=()=>A;export class GoogleAuthProvider{setCustomParameters(){}}"
+                "export const signInWithPopup=async()=>{};export const signInWithRedirect=async()=>{};export const signOut=async()=>{};"
+                "export const onAuthStateChanged=(a,cb)=>{setTimeout(()=>cb(U),0);return ()=>{};};")))
+            pg.route("https://www.gstatic.com/firebasejs/**/firebase-firestore.js", lambda r: r.fulfill(**js(
+                "const S=()=>window.__STUB||{};"
+                "export const getFirestore=()=>({});"
+                "export const collection=(db,...p)=>({kind:'col',p});export const collectionGroup=(db,id)=>({kind:'cg',id});"
+                "export const doc=(db,...p)=>({kind:'doc',p});"
+                "export const query=(c,...f)=>({kind:'col',p:c.p,f:(c.f||[]).concat(f.filter(Boolean))});"
+                "export const where=(field,op,val)=>({field,op,val});export const orderBy=()=>null;export const limit=()=>null;"
+                "export const serverTimestamp=()=>({__ts:true});"
+                "export class Timestamp{static fromDate(d){return {toDate:()=>d,toMillis:()=>d.getTime()};}static now(){const d=new Date();return {toDate:()=>d,toMillis:()=>d.getTime()};}}"
+                "const mkd=(id,data)=>({id,data:()=>data,exists:()=>true,ref:{id}});"
+                "const rows=(name)=>Object.entries((S()[name])||{}).map(([id,d])=>mkd(id,d));"
+                "export const getDocs=async(q)=>{const p=q.p||[];let docs=[];"
+                "if(p.length===1&&['assignments','submissions','feedback'].includes(p[0])){docs=rows(p[0]);"
+                "for(const f of (q.f||[])){docs=docs.filter(d=>(d.data()||{})[f.field]===f.val);}}"
+                "return {docs,empty:docs.length===0,size:docs.length,forEach:(fn)=>docs.forEach(fn)};};"
+                "export const getDoc=async(r)=>{const p=r.p||[];const key=p.join('/');"
+                "if(p[0]==='content'){return {exists:()=>true,data:()=>({html:'<div class=\"wrap content\"><h1>Speaking</h1><div id=\"hw\"></div></div>'})};}"
+                "const src=(S()[p[0]])||{};const id=p[p.length-1];"
+                "if(p.length===2&&id in src)return mkd(id,src[id]);"
+                "if(key in (S().docs||{}))return mkd(id,S().docs[key]);"
+                "return {id,exists:()=>false,data:()=>undefined};};"
+                "export const setDoc=async(r,data,opt)=>{window.__WRITES.push({path:(r.p||[]).join('/'),data:JSON.parse(JSON.stringify(data,(k,v)=>v&&v.__ts?'<ts>':v))});};"
+                "export const addDoc=async()=>({id:'x'});export const updateDoc=async()=>{};export const deleteDoc=async()=>{};"
+                "export const writeBatch=()=>({delete(){},set(){},update(){},commit:async()=>{}});")))
+
+        lab_data = {
+            "assignments": {
+                "asg-spk-mock": {"studentUid": STUB_UID, "kind": "speaking", "title": "Full Speaking mock Parts 1-3", "task": "S2"},
+                "asg-read": {"studentUid": STUB_UID, "kind": "mock", "title": "Reading Test 4"}
+            },
+            "members": {STUB_UID: {"classId": "all"}},
+            "submissions": {}, "feedback": {}
+        }
+        c = browser.new_context(viewport={"width": 1280, "height": 900}, permissions=["microphone"])
+        pg = c.new_page()
+        lab_errs = []
+        pg.on("pageerror", lambda e: lab_errs.append(str(e)))
+        stub_modules(pg, lab_data)
+        pg.goto(f"{BASE}/speaking.html?assignment=asg-spk-mock", wait_until="domcontentloaded")
+        pg.wait_for_selector("#speaking-lab", timeout=15000)
+        try:
+            pg.wait_for_function("() => { const l = document.getElementById('speaking-lab-assignment-label'); return l && !l.hidden; }", timeout=8000)
+        except Exception:
+            pass
+        dd = pg.evaluate("""() => { const l = document.getElementById('speaking-lab-assignment-label'); const s = document.getElementById('speaking-lab-assignment');
+            return { hidden: l ? l.hidden : null, opts: s ? Array.from(s.options).map(o => [o.value, o.textContent]) : [], value: s ? s.value : null }; }""")
+        check("speaking-lab-assignment-dropdown-renders-assigned-speaking",
+              dd["hidden"] is False and ["asg-spk-mock", "Full Speaking mock Parts 1-3"] in dd["opts"]
+              and not any(o[0] == "asg-read" for o in dd["opts"]) and dd["value"] == "asg-spk-mock",
+              str(dd))
+        pg.click("#speaking-lab button.btn.gold:has-text('Record')")
+        pg.wait_for_timeout(1500)
+        pg.click("#speaking-lab button.btn.gold:has-text('Stop')")
+        pg.wait_for_function("() => { const a = document.querySelector('#speaking-lab audio'); return a && a.src; }", timeout=10000)
+        pg.check("#speaking-lab-consent")
+        pg.click("#speaking-lab-submit")
+        try:
+            pg.wait_for_function("() => (window.__WRITES || []).some(w => w.path.startsWith('submissions/'))", timeout=10000)
+        except Exception:
+            pass
+        writes = pg.evaluate("() => (window.__WRITES || []).filter(w => w.path.startsWith('submissions/'))")
+        w0 = writes[0] if writes else {"path": "", "data": {}}
+        check("speaking-lab-submit-attaches-assignmentId-and-per-part-id",
+              len(writes) == 1 and w0["data"].get("assignmentId") == "asg-spk-mock" and w0["data"].get("kind") == "speaking"
+              and w0["path"].startswith("submissions/" + STUB_UID + "_w") and "_speaking_p" in w0["path"],
+              str([{"path": w["path"], "assignmentId": w["data"].get("assignmentId"), "task": w["data"].get("task")} for w in writes])
+              + " status=" + pg.inner_text("#speaking-lab"))
+        check("speaking-lab-assignment-zero-pageerrors", len(lab_errs) == 0, str(lab_errs))
+        pg.screenshot(path=os.path.join(args.shots_dir, "speaking-lab-assignment-dropdown-1280.png"), full_page=True)
+        c.close()
+
+        # 9. Full 3-part Speaking mock completion on the dashboard (real journey-student.js, stubbed Firestore)
+        def mock_status(subs, fb):
+            data = {
+                "assignments": {"asg-full": {"studentUid": STUB_UID, "kind": "speaking", "title": "Full Speaking mock Parts 1-3", "partsRequired": 3, "href": "homework.html"}},
+                "members": {STUB_UID: {"classId": "all"}},
+                "submissions": subs, "feedback": fb
+            }
+            c = browser.new_context(viewport={"width": 1280, "height": 900})
+            pg = c.new_page()
+            errs = []
+            pg.on("pageerror", lambda e: errs.append(str(e)))
+            stub_modules(pg, data)
+            pg.goto(f"{BASE}/journey.html?view=dashboard", wait_until="domcontentloaded")
+            try:
+                pg.wait_for_selector("#personal-practice-section li.pp-assigned-item", timeout=15000)
+            except Exception:
+                pass
+            pg.wait_for_timeout(500)
+            st = pg.evaluate("""() => { const li = document.querySelector('#personal-practice-section li.pp-assigned-item'); if (!li) return { s: null, text: document.body.innerText.slice(0, 300) }; return { s: li.dataset.status, link: li.querySelector('a').textContent.trim() }; }""")
+            c.close()
+            return st, errs
+
+        def P(n, suffix=""):
+            return (STUB_UID + "_w2970_speaking_p" + str(n) + suffix, {"uid": STUB_UID, "kind": "speaking", "task": "S" + str(n), "assignmentId": "asg-full"})
+
+        cases = [
+            ("1-of-3", dict([P(1)]), {}, "In progress (1/3)"),
+            ("2-of-3", dict([P(1), P(2)]), {}, "In progress (2/3)"),
+            ("3-of-3", dict([P(1), P(2), P(3)]), {}, "Submitted"),
+            ("3-of-3-all-marked", dict([P(1), P(2), P(3, "_1")]), {P(1)[0]: {"uid": STUB_UID}, P(2)[0]: {"uid": STUB_UID}, P(3, "_1")[0]: {"uid": STUB_UID}}, "Marked"),
+            ("3-of-3-one-marked", dict([P(1), P(2), P(3)]), {P(1)[0]: {"uid": STUB_UID}}, "Submitted"),
+        ]
+        for label, subs, fb, want in cases:
+            st, errs = mock_status(subs, fb)
+            check("dashboard-full-speaking-mock-" + label + "-shows-" + want.replace(" ", "-").replace("/", "-").replace("(", "").replace(")", ""),
+                  st["s"] == want and len(errs) == 0, "want " + want + " got " + str(st) + " errs=" + str(errs))
+
+
         browser.close()
 
     httpd.shutdown()

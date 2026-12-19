@@ -56,7 +56,8 @@ function buildSpeakingLab() {
   asgSel.options[0].value = '';
   asgLabel.append(asgSel);
   asgLabel.hidden = true;
-    window.PTI_LOAD_SPEAKING_ASSIGNMENTS = async function (user) {
+  let speakingAssignments = []; // declared here: assigning to an undeclared name throws ReferenceError in an ES module
+  window.PTI_LOAD_SPEAKING_ASSIGNMENTS = async function (user) {
     if (!user || !getApps().length) { asgLabel.hidden = true; return; }
     try {
       const db = getFirestore(getApp());
@@ -250,15 +251,30 @@ function buildSpeakingLab() {
     statusMsg.textContent = 'Uploading to Mr Hisham’s Speaking Lab…';
     try {
       // Per-part Speaking documents: {uid}_w{week}_speaking_p1|p2|p3, with a short session suffix for repeat
-      // practices of the same part in the same week. Requires the staged Firestore rules update (security-staged/).
+      // practices (takes _1, _2) of the same part in the same week. Requires the staged Firestore rules update (security-staged/).
       const partNo = ({ S1: 1, S2: 2, S3: 3 })[(PROMPTS[Number(sel.value)] || PROMPTS[0]).task] || 2;
       const partBase = subId(user.uid, now) + '_p' + partNo;
-      let targetId = partBase;
+      // Up to 3 takes per part per week, matching the staged rule suffix (_[1-2])?: take 1 = base id, take 2 = base_1, take 3 = base_2.
+      const takeIds = [partBase, partBase + '_1', partBase + '_2'];
+      const used = new Set();
+      let listed = false;
       try {
         const mine = await getDocs(query(collection(db, 'submissions'), where('uid', '==', user.uid)));
-        const ids = new Set(mine.docs.map(d => d.id));
-        if (ids.has(partBase)) targetId = partBase + '_' + now.toString(36);
-      } catch (_) { /* listing unavailable: use the base per-part id */ }
+        mine.docs.forEach(d => used.add(d.id));
+        listed = true;
+      } catch (_) {
+        // listing unavailable: probe each take id directly (own documents are readable)
+        try {
+          for (const id of takeIds) { const snap = await getDoc(doc(db, 'submissions', id)); if (snap.exists()) used.add(id); }
+          listed = true;
+        } catch (_) { listed = false; }
+      }
+      const targetId = listed ? takeIds.find(id => !used.has(id)) : partBase;
+      if (!targetId) {
+        syncSubmit();
+        statusMsg.textContent = 'All 3 takes for Part ' + partNo + ' are used this week (next weekly slot opens ' + nextWeekDate(now) + '). Your recording is safe on this device: use Download local copy to keep this take or send it to Mr Hisham.';
+        return;
+      }
       const chosenAssignment = asgSel && !asgLabel.hidden ? String(asgSel.value || '') : '';
       const p = PROMPTS[Number(sel.value)] || PROMPTS[0];
       const tk = (await user.getIdTokenResult()).claims;
@@ -280,7 +296,8 @@ function buildSpeakingLab() {
         createdAt: serverTimestamp()
       });
       const targetMs = Date.now() + 72 * 3600 * 1000;
-      statusMsg.textContent = 'Submitted to Mr Hisham’s Speaking Lab — feedback returned within 72 hours. You can keep recording locally for extra fluency practice.';
+      const takeNo = takeIds.indexOf(targetId) + 1;
+      statusMsg.textContent = 'Submitted to Mr Hisham’s Speaking Lab (Part ' + partNo + ', take ' + takeNo + ' of 3 this week) — feedback returned within 72 hours. You can keep recording locally for extra fluency practice.';
       feedbackTarget.textContent = '72-hour feedback target: by ' + fmtTarget(targetMs) + '.';
       feedbackTarget.hidden = false;
       audioReady = false;
@@ -289,7 +306,7 @@ function buildSpeakingLab() {
     } catch (e) {
       syncSubmit(); // never leave Submit stuck disabled after a refused or failed submission
       statusMsg.textContent = (e && e.code === 'permission-denied')
-        ? 'This Speaking submission could not be saved. The site currently accepts one Speaking submission per week (next weekly slot opens ' + nextWeekDate(now) + '). Your recording is safe on this device: use Download local copy to keep this take or send it to Mr Hisham.'
+        ? 'This Speaking submission could not be saved. This may happen if all 3 takes for this part are already used this week (next weekly slot opens ' + nextWeekDate(now) + '), or if per-part Speaking saving is not enabled on the site yet. Your recording is safe on this device: use Download local copy to keep this take or send it to Mr Hisham.'
         : 'Could not submit right now. Please check your connection and try again.';
     }
   };
