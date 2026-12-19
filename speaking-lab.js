@@ -182,6 +182,7 @@ function buildSpeakingLab() {
   feedbackTarget.hidden = true;
 
   const submitBtn = mk('button', 'btn gold', 'Submit to Speaking Lab (72h feedback)');
+  submitBtn.type = 'button';
   submitBtn.id = 'speaking-lab-submit';
   // Submit stays clickable (a disabled button gives no feedback on iPad); the click handler explains what is missing.
   let audioReady = false, audioTooLarge = false, tooLargeMsg = '', submitting = false;
@@ -196,14 +197,18 @@ function buildSpeakingLab() {
   };
   consentBox.onchange = onConsent;
   consentBox.oninput = onConsent;
+  syncSubmit(); // set aria-disabled="true" from the start (no recording yet)
   const fmtTarget = ms => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' (Riyadh time)';
   const statusMsg = mk('p', 'disclaimer', 'Record your response above, listen back, then submit for lab analysis.');
 
   let mr = null, chunks = [], recIv = null, recTo = null, audioB64 = '', audioMime = '', recSec = 0, blobUrl = '';
   syncPartUi();
 
+  let starting = false; // ignore double taps while the microphone permission prompt is open
   recBtn.onclick = async () => {
-    if (mr && mr.state === 'recording') { mr.stop(); return; }
+    if (mr && mr.state === 'recording') { try { mr.stop(); } catch (_) {} return; }
+    if (starting) return;
+    starting = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const types = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'];
@@ -221,11 +226,14 @@ function buildSpeakingLab() {
         clearInterval(recIv); clearTimeout(recTo);
         stream.getTracks().forEach(t => t.stop());
         recBtn.textContent = '● Record again (max ' + Math.round(limitOf() / 60) + ' min)';
+        // Some Safari/iPadOS versions can deliver the final dataavailable just after the stop event: wait briefly for it.
+        for (let i = 0; i < 10 && !chunks.some(c => c && c.size); i++) await new Promise(r => setTimeout(r, 50));
         const rawType = mr.mimeType || (chunks[0] && chunks[0].type) || ty || '';
         const bl = new Blob(chunks, { type: rawType || undefined });
         if (blobUrl) URL.revokeObjectURL(blobUrl);
         blobUrl = URL.createObjectURL(bl);
         player.src = blobUrl;
+        try { player.load(); } catch (_) {} // iPad Safari needs load() to pick up a new blob source
         audioMime = normMime(rawType);
         const ext = audioMime === 'audio/ogg' ? 'ogg' : audioMime === 'audio/mp4' ? 'm4a' : 'webm';
         dlLink.href = blobUrl;
@@ -234,6 +242,7 @@ function buildSpeakingLab() {
         const b64 = await new Promise(resolve => {
           const fr = new FileReader();
           fr.onload = () => resolve(String(fr.result || '').split(',')[1] || '');
+          fr.onerror = () => resolve('');
           fr.readAsDataURL(bl);
         });
         listenLabel.hidden = false;
@@ -254,7 +263,10 @@ function buildSpeakingLab() {
           statusMsg.textContent = 'Recording ready (' + Math.round(b64.length / 1365) + ' KB). Step 3: listen back below, then re-record or submit for 72-hour lab feedback.';
         }
       };
+      mr.onerror = () => { try { if (mr.state === 'recording') mr.stop(); } catch (_) {} };
       mr.start();
+      // A new take replaces the previous one: the old audio must not stay submittable while recording or if this take fails.
+      audioB64 = ''; audioReady = false; audioTooLarge = false; tooLargeMsg = ''; syncSubmit();
       recBtn.textContent = '■ Stop recording';
       recIv = setInterval(() => {
         recSec++;
@@ -263,11 +275,12 @@ function buildSpeakingLab() {
       recTo = setTimeout(() => { if (mr && mr.state === 'recording') mr.stop(); }, limit * 1000);
     } catch (_) {
       statusMsg.textContent = 'Microphone permission was not granted or is unavailable on this browser. You can still practise aloud or use My Homework.';
-    }
+    } finally { starting = false; }
   };
 
   submitBtn.onclick = async () => {
     if (submitting) return;
+    if (starting || (mr && mr.state === 'recording')) { statusMsg.textContent = 'Please stop the recording first, then listen back and submit.'; return; }
     if (audioTooLarge) { statusMsg.textContent = tooLargeMsg; return; }
     if (!audioB64) { statusMsg.textContent = 'Please record your answer first.'; return; }
     if (!consentBox.checked) {

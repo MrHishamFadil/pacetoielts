@@ -296,8 +296,11 @@ function normMime(m) {
   return '';
 }
 
+let starting = false; // ignore double taps while the microphone permission prompt is open
 $('rec-btn').addEventListener('click', async () => {
-  if (mr && mr.state === 'recording') { mr.stop(); return; }
+  if (mr && mr.state === 'recording') { try { mr.stop(); } catch (_) {} return; }
+  if (starting) return;
+  starting = true;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const ty = pickMime();
@@ -311,11 +314,14 @@ $('rec-btn').addEventListener('click', async () => {
       clearInterval(recIv); clearTimeout(recTo);
       stream.getTracks().forEach((t) => t.stop());
       $('rec-btn').textContent = '\u25cf Record again (max ' + PART_LIMITS[part] / 60 + ' min)';
+      // Some Safari/iPadOS versions can deliver the final dataavailable just after the stop event: wait briefly for it.
+      for (let i = 0; i < 10 && !chunks.some((c) => c && c.size); i++) await new Promise((r) => setTimeout(r, 50));
       const rawType = mr.mimeType || (chunks[0] && chunks[0].type) || ty || 'audio/mp4';
       const bl = new Blob(chunks, { type: rawType });
       if (blobUrl) URL.revokeObjectURL(blobUrl);
       blobUrl = URL.createObjectURL(bl);
-      const player = $('player'); player.src = blobUrl; player.hidden = false;
+      const player = $('player'); player.src = blobUrl; try { player.load(); } catch (_) {} // iPad Safari needs load() to pick up a new blob source
+      player.hidden = false;
       audioMime = normMime(rawType);
       const dl = $('dl-link'); dl.href = blobUrl; dl.download = 'my-speaking-practice.' + (audioMime === 'audio/mp4' ? 'm4a' : audioMime === 'audio/ogg' ? 'ogg' : 'webm'); dl.hidden = false;
       $('listen-label').hidden = false;
@@ -332,16 +338,21 @@ $('rec-btn').addEventListener('click', async () => {
       syncSave();
     };
     // No timeslice: on iPadOS Safari mr.start(1000) can produce fragmented MP4 chunks. One final chunk is requested on stop().
+    mr.onerror = () => { try { if (mr.state === 'recording') mr.stop(); } catch (_) {} };
     mr.start();
+    // A new take replaces the previous one: the old audio must not stay savable while recording or if this take fails.
+    audioB64 = ''; audioReady = false; audioTooLarge = false; tooLargeMsg = ''; syncSave();
     $('rec-btn').textContent = '\u25a0 Stop recording';
     recIv = setInterval(() => { recSec++; $('rec-out').textContent = 'Rec: ' + fmtMS(recSec) + ' / ' + fmtMS(limit); }, 1000);
     recTo = setTimeout(() => { if (mr && mr.state === 'recording') mr.stop(); }, limit * 1000);
   } catch (_) { $('speak-status').textContent = 'Microphone permission was not granted or recording is unavailable in this browser.'; }
+  finally { starting = false; }
 });
 
 $('save-btn').addEventListener('click', async () => {
   const st = $('speak-status');
   if (saving) return;
+  if (starting || (mr && mr.state === 'recording')) { st.textContent = 'Please stop the recording first, then listen back and tap Save to Back Office.'; return; }
   const consentLabel = $('consent').closest('.consent');
   if (audioTooLarge) { st.textContent = tooLargeMsg; return; }
   if (!audioB64) { st.textContent = 'Please record your answer first, then tick the consent box and tap Save to Back Office.'; return; }

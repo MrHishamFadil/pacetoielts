@@ -330,7 +330,15 @@ def main():
               cb.count() == 1 and not cb.is_checked() and "I consent to Mr Hisham reviewing my audio recording" in consent_label
               and "removed anytime via Privacy or Admin" in consent_label and "deleted at any time" in lab_txt,
               consent_label[:90])
-        check("speaking-lab-submit-blocked-before-recording", sb.is_disabled())
+        # aa919e6 UX: Submit stays clickable (not disabled) so iPad taps get feedback; it is marked aria-disabled
+        # and a click before recording shows an inline "record first" message instead of submitting.
+        sb.click(force=True)  # aria-disabled buttons are treated as disabled by Playwright actionability
+        page.wait_for_timeout(200)
+        pre_status = page.inner_text("#speaking-lab")
+        check("speaking-lab-submit-blocked-before-recording",
+              not sb.evaluate("b => b.disabled") and sb.get_attribute("aria-disabled") == "true"
+              and "Please record your answer first." in pre_status and "Submitted to" not in pre_status,
+              f"disabled={sb.evaluate('b => b.disabled')} aria-disabled={sb.get_attribute('aria-disabled')}")
         recorded = False
         try:
             page.click("#speaking-lab button:has-text('Record (max 2 min)')")
@@ -341,19 +349,22 @@ def main():
         except Exception as ex:
             recorded = False
         if recorded:
-            blocked_unchecked = sb.is_disabled()
+            aria = lambda: sb.get_attribute("aria-disabled")
+            blocked_unchecked = aria() == "true" and not sb.evaluate("b => b.disabled")
             cb.check()
-            enabled_checked = sb.is_enabled()
+            enabled_checked = aria() == "false"
             cb.uncheck()
-            blocked_again = sb.is_disabled()
+            sb.click(force=True)
+            page.wait_for_timeout(200)
+            blocked_again = aria() == "true" and "Please tick the consent box" in page.inner_text("#speaking-lab")
             check("speaking-lab-submit-blocked-until-consent-checked",
                   blocked_unchecked and enabled_checked and blocked_again,
                   f"recorded=True unchecked={blocked_unchecked} checked={enabled_checked} reunchecked={blocked_again}")
         else:
             # No fake mic available: submit must remain disabled while consent is unchecked, and stay disabled without a recording
-            before = sb.is_disabled()
+            before = sb.get_attribute("aria-disabled") == "true"
             cb.check()
-            after = sb.is_disabled()
+            after = sb.get_attribute("aria-disabled") == "true"
             check("speaking-lab-submit-blocked-until-consent-checked", before and after and "consent" in lab_txt.lower(), "recorded=False (no fake mic)")
         page.screenshot(path=os.path.join(args.shots_dir, "speaking-lab-consent-1280.png"), full_page=False)
         check("speaking-lab-zero-pageerrors", len(s_errs) == 0, str(s_errs))

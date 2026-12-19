@@ -67,3 +67,23 @@ label.nb input{width:22px;height:22px}
 .hub-example figcaption{margin-top:10px;font-size:14px;font-weight:700;color:#232324}
 .meta+.meta::before{content:"\00b7";margin:0 .45em}
 .hub-example picture{display:block}
+/* Writing Task 1 (data / overview / process): lesson content stored in Firestore uses inline style="" attributes,
+   which the strict CSP (style-src without 'unsafe-inline') blocks. These rules restore the same styling from the stylesheet.
+   The style attribute stays in the DOM, so attribute selectors can target it. */
+.wrap.content figure[style*="text-align:center"]{margin:1.5rem 0;text-align:center}
+.wrap.content figure[style] > figcaption[style*="font-weight:600"]{font-weight:600;margin-bottom:.6rem}
+.wrap.content svg[style*="max-width:100%"]{max-width:100%;height:auto}
+.wrap.content svg[style*="font-family:sans-serif"]{font-family:sans-serif}
+.wrap.content > .card[style*="#7c4dff"]{background:#fdfcf7;border-left:4px solid #7c4dff;padding:1.2rem 1.5rem;margin:1.5rem 0}
+.wrap.content > .card[style*="#7c4dff"] > h3[style*="margin-top:0"]{margin-top:0}
+.wrap.content > .card[style*="#7c4dff"] > ul[style*="margin-bottom:0.5rem"]{margin-bottom:.5rem}
+.wrap.content > .card[style*="#7c4dff"] > p.muted[style*="font-size:0.9rem"]{margin:0;font-size:.9rem}
+.wrap.content > div[style*="border-radius:8px"][style*="text-align:center"]{background:#fff;border:1px solid #e0e0e0;border-radius:8px;padding:1.5rem;margin:1.5rem 0;text-align:center}
+.wrap.content > div[style*="border-radius:8px"] > h3[style*="#1a237e"]{margin-top:0;font-size:1.1rem;color:#1a237e}
+.wrap.content > .card[style*="#d0e2ff"]{background:#f9fbfd;border:1px solid #d0e2ff;padding:1.5rem;margin:2rem 0}
+.wrap.content .card > .tag[style*="#e3f2fd"]{background:#e3f2fd!important;color:#1565c0!important;font-weight:600;padding:.2rem .6rem;border-radius:4px;display:inline-block}
+.wrap.content .card > h3[style*="margin-top:0.8rem"]{margin-top:.8rem}
+.wrap.content .card > div[style*="border-left:3px solid #1976d2"]{background:#fff;border-left:3px solid #1976d2;padding:1rem 1.2rem;margin:1rem 0;line-height:1.7}
+.wrap.content table.tt[style*="margin-top:1rem"]{width:100%;margin-top:1rem}
+.wrap.content table.tt th[style*="width:30%"]{width:30%}
+@media(max-width:600px){.wrap.content > .card[style*="#7c4dff"],.wrap.content > div[style*="border-radius:8px"][style*="text-align:center"],.wrap.content > .card[style*="#d0e2ff"]{padding:1rem}}
