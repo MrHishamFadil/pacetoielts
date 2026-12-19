@@ -262,8 +262,8 @@ function syncPromptUi() {
   $('prep-btn').hidden = !isP2; $('prep-out').hidden = !isP2;
   if (!mr || mr.state !== 'recording') { $('rec-btn').textContent = '\u25cf Record (max ' + PART_LIMITS[part] / 60 + ' min)'; $('rec-out').textContent = 'Rec: 0:00 / ' + fmtMS(PART_LIMITS[part]); }
 }
-document.querySelectorAll('.part-btn').forEach((b) => b.addEventListener('click', () => { if (mr && mr.state === 'recording') return; part = b.dataset.part; syncPromptUi(); }));
-$('next-prompt').addEventListener('click', () => { pIdx[part]++; syncPromptUi(); });
+document.querySelectorAll('.part-btn').forEach((b) => b.addEventListener('click', () => { if (starting || finalizing || saving || (mr && mr.state === 'recording')) return; if (part !== b.dataset.part) { audioReady = false; audioB64 = ''; audioTooLarge = false; $('speak-status').textContent = 'Record a new answer for this prompt.'; syncSave(); } part = b.dataset.part; syncPromptUi(); }));
+$('next-prompt').addEventListener('click', () => { if (starting || finalizing || saving || (mr && mr.state === 'recording')) return; audioReady = false; audioB64 = ''; audioTooLarge = false; $('speak-status').textContent = 'Record a new answer for this prompt.'; syncSave(); pIdx[part]++; syncPromptUi(); });
 $('prep-btn').addEventListener('click', () => {
   if (prepIv) { clearInterval(prepIv); prepIv = null; $('prep-btn').textContent = 'Start 1-min prep timer'; return; }
   let left = 60; $('prep-btn').textContent = 'Stop prep timer'; $('prep-out').textContent = 'Prep: 1:00';
@@ -273,7 +273,7 @@ $('prep-btn').addEventListener('click', () => {
 const syncSave = () => {
   const b = $('save-btn');
   b.disabled = saving;
-  const ready = !!audioB64 && $('consent').checked && !audioTooLarge;
+  const ready = audioReady && !!audioB64 && $('consent').checked && !audioTooLarge;
   b.setAttribute('aria-disabled', ready ? 'false' : 'true');
   b.classList.toggle('is-ready', ready);
   if ($('consent').checked) $('consent').closest('.consent').classList.remove('needs-tick');
@@ -296,21 +296,26 @@ function normMime(m) {
   return '';
 }
 
-let starting = false; // ignore double taps while the microphone permission prompt is open
+let starting = false, finalizing = false; // ignore double taps while the microphone permission prompt is open
 $('rec-btn').addEventListener('click', async () => {
-  if (mr && mr.state === 'recording') { try { mr.stop(); } catch (_) {} return; }
-  if (starting) return;
+  if (mr && mr.state === 'recording') { finalizing = true; try { mr.stop(); } catch (_) { finalizing = false; } return; }
+  if (starting || finalizing || saving) return;
   starting = true;
+  audioB64 = ''; audioReady = false; audioTooLarge = false; tooLargeMsg = ''; $('consent').checked = false; syncSave();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const ty = pickMime();
-    const opts = { audioBitsPerSecond: 24000 }; if (ty) opts.mimeType = ty; // ~24 kbps speech keeps long takes under the Back Office size limit
+    const opts = { audioBitsPerSecond: 16000 }; if (ty) opts.mimeType = ty; // ~16 kbps reduces the risk of exceeding the submission size limit
     try { mr = new MediaRecorder(stream, opts); } catch (_) { mr = new MediaRecorder(stream); }
     chunks = []; recSec = 0;
     const limit = PART_LIMITS[part];
     $('rec-out').textContent = 'Rec: 0:00 / ' + fmtMS(limit);
     mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     mr.onstop = async () => {
+      finalizing = true;
+      $('rec-btn').disabled = true;
+      $('speak-status').textContent = 'Preparing your recording…';
+      try {
       clearInterval(recIv); clearTimeout(recTo);
       stream.getTracks().forEach((t) => t.stop());
       $('rec-btn').textContent = '\u25cf Record again (max ' + PART_LIMITS[part] / 60 + ' min)';
@@ -331,11 +336,14 @@ $('rec-btn').addEventListener('click', async () => {
       else if (b64.length > 900000) {
         audioB64 = ''; audioReady = false; audioTooLarge = true;
         const kb = Math.round(b64.length * 3 / 4 / 1024);
-        tooLargeMsg = 'This recording is ' + kb + ' KB (' + fmtMS(recSec) + ' long), over the 650 KB Back Office limit. Tap Download local copy to keep it, or record a shorter take (~60–90 seconds).';
+        tooLargeMsg = 'This recording is ' + kb + ' KB (' + fmtMS(recSec) + ' long), over the 650 KB recording size limit. Tap Download local copy to keep it, or record a shorter take (~60–90 seconds).';
         $('speak-status').textContent = tooLargeMsg;
       }
-      else { audioB64 = b64; audioReady = true; $('speak-status').textContent = 'Recording ready. Listen back, tick the consent box, then Save to Back Office.'; }
+      else if (!audioMime) { audioB64 = ''; audioReady = false; $('speak-status').textContent = 'This audio format is not supported for review. Download a copy, or use another browser.'; }
+      else { audioB64 = b64; audioReady = true; $('speak-status').textContent = 'Recording ready. Listen back, tick the consent box, then Submit for review & marking.'; }
       syncSave();
+      } catch (_) { audioB64 = ''; audioReady = false; $('speak-status').textContent = 'Could not prepare this take. Please record again.'; }
+      finally { finalizing = false; $('rec-btn').disabled = false; syncSave(); }
     };
     // No timeslice: on iPadOS Safari mr.start(1000) can produce fragmented MP4 chunks. One final chunk is requested on stop().
     mr.onerror = () => { try { if (mr.state === 'recording') mr.stop(); } catch (_) {} };
@@ -344,7 +352,7 @@ $('rec-btn').addEventListener('click', async () => {
     audioB64 = ''; audioReady = false; audioTooLarge = false; tooLargeMsg = ''; syncSave();
     $('rec-btn').textContent = '\u25a0 Stop recording';
     recIv = setInterval(() => { recSec++; $('rec-out').textContent = 'Rec: ' + fmtMS(recSec) + ' / ' + fmtMS(limit); }, 1000);
-    recTo = setTimeout(() => { if (mr && mr.state === 'recording') mr.stop(); }, limit * 1000);
+    recTo = setTimeout(() => { if (mr && mr.state === 'recording') { finalizing = true; mr.stop(); } }, limit * 1000);
   } catch (_) { $('speak-status').textContent = 'Microphone permission was not granted or recording is unavailable in this browser.'; }
   finally { starting = false; }
 });
@@ -352,10 +360,10 @@ $('rec-btn').addEventListener('click', async () => {
 $('save-btn').addEventListener('click', async () => {
   const st = $('speak-status');
   if (saving) return;
-  if (starting || (mr && mr.state === 'recording')) { st.textContent = 'Please stop the recording first, then listen back and tap Save to Back Office.'; return; }
+  if (starting || finalizing || (mr && mr.state === 'recording')) { st.textContent = 'Please stop the recording first, then listen back and tap Submit for review & marking.'; return; }
   const consentLabel = $('consent').closest('.consent');
   if (audioTooLarge) { st.textContent = tooLargeMsg; return; }
-  if (!audioB64) { st.textContent = 'Please record your answer first, then tick the consent box and tap Save to Back Office.'; return; }
+  if (!audioB64 || !audioReady) { st.textContent = 'Please record your answer first, then tick the consent box and tap Submit for review & marking.'; return; }
   if (!$('consent').checked) {
     st.textContent = 'Please tick the consent box (the box above this button) before saving.';
     consentLabel.classList.add('needs-tick');
@@ -367,7 +375,7 @@ $('save-btn').addEventListener('click', async () => {
   if (PREVIEW) { st.textContent = 'Preview mode: nothing is saved. Sign in on pacetoielts.com to save recordings.'; return; }
   if (!currentUser || !customHome) { st.textContent = 'Please sign in with your Gmail to save your recording.'; return; }
   const user = currentUser, db = getFirestore(getApp()), now = Date.now();
-  saving = true; $('save-btn').disabled = true; st.textContent = 'Saving to Mr Hisham\u2019s Back Office\u2026';
+  saving = true; $('save-btn').disabled = true; st.textContent = 'Submitting your recording for review\u2026';
   try {
     const partNo = { S1: 1, S2: 2, S3: 3 }[part] || 2;
     const base = user.uid + '_w' + weekNo(now) + '_speaking_p' + partNo;
@@ -380,7 +388,7 @@ $('save-btn').addEventListener('click', async () => {
     const weeklyId = user.uid + '_w' + weekNo(now) + '_speaking';
     const candidates = (listed ? takeIds.filter((id) => !used.has(id)) : [base]).concat(listed && used.has(weeklyId) ? [] : [weeklyId]);
     const targetId = candidates[0];
-    if (!targetId) { st.textContent = 'All 3 takes for Part ' + partNo + ' are used this week (next weekly slot opens ' + nextWeekDate(now) + '). Your recording is safe on this device: use Download local copy.'; return; }
+    if (!targetId) { st.textContent = 'No available review slot for Part ' + partNo + ' this week (next weekly slot opens ' + nextWeekDate(now) + '). Your recording is safe on this device: use Download local copy.'; return; }
     const sel = $('pulse-assignment');
     const chosen = !$('pulse-assignment-label').hidden && sel.value && sel.value.length <= 40 ? sel.value : '';
     const tk = (await user.getIdTokenResult()).claims;
@@ -398,11 +406,11 @@ $('save-btn').addEventListener('click', async () => {
       catch (e) { lastErr = e; if (!(e && e.code === 'permission-denied')) throw e; }
     }
     if (!savedId) throw lastErr || Object.assign(new Error('refused'), { code: 'permission-denied' });
-    st.textContent = 'Saved to Mr Hisham\u2019s Back Office (Part ' + partNo + (takeIds.includes(savedId) ? ', take ' + (takeIds.indexOf(savedId) + 1) + ' of 3 this week' : '') + '). Feedback is returned within 72 hours.';
-    audioReady = false; $('consent').checked = false;
+    st.textContent = 'Submitted for review and marking (Part ' + partNo + (takeIds.includes(savedId) ? ', take ' + (takeIds.indexOf(savedId) + 1) + ' of 3 this week' : '') + '). Feedback is returned within 72 hours.';
+    audioReady = false; audioB64 = ''; $('consent').checked = false;
   } catch (e) {
     const code = e && e.code ? ' [' + e.code + ']' : '';
-    st.textContent = ((e && e.code === 'permission-denied') ? 'This recording could not be saved (this week\u2019s Speaking slots may already be used). Use Download local copy to keep it, and tell Mr Hisham.' : 'Could not save right now. Please check your connection and try again.') + code;
+    st.textContent = ((e && e.code === 'permission-denied') ? 'Your recording could not be submitted. Your tutor may need to enable an available review slot. Download a copy before leaving this page and contact your tutor.' : 'Could not save right now. Please check your connection and try again.') + code;
   } finally { saving = false; $('save-btn').disabled = false; syncSave(); }
 });
 syncPromptUi();
