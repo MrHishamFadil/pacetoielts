@@ -233,25 +233,31 @@
     if (!isGeneralTrack(track)) return true;
     const raw = typeof itemOrUrl === 'string' ? itemOrUrl : assignmentHref(itemOrUrl);
     if (!raw) return true;
-    if (/^https?:\/\//i.test(raw)) return true; // official external GT samples/guides stay available
-    const page = raw.split('#')[0].split('?')[0].replace(/^.*\//, '').toLowerCase();
+    // Absolute and relative links get the same page rules: an https:// pacetoielts.com
+    // or external Academic URL must not bypass the GT filter. Official IELTS GT resources
+    // (ielts.org general-training / sample-test-questions) still pass the rules below.
+    const clean = raw.split('#')[0].split('?')[0].toLowerCase();
+    const page = clean.replace(/\/+$/, '').split('/').pop() || '';
     if (!page) return true;
     if (/^(reading|r-)/.test(page)) return false;
     if (/^writing-task1/.test(page)) return false;
-    if (['diagnostic.html', 'writing.html', 'writing-sampler.html', 'mocks.html', 'ielts-band-7-academic.html'].indexOf(page) !== -1) return false;
+    if (['diagnostic.html', 'writing.html', 'writing-sampler.html', 'mocks.html', 'ielts-band-7-academic.html', 'free-ielts-academic-practice.html'].indexOf(page) !== -1) return false;
+    if (clean.indexOf('-academic') !== -1 || /(^|\/)academic(-|\/|\.)/.test(clean)) return false;
     return true;
   }
 
   function renderTutorPlanBlock(plan, attempts, scores) {
     if (!plan || !Array.isArray(plan.weeks) || !plan.weeks.length) return '';
     const doneSet = buildCompletedKeys(attempts, scores);
-    const allTasks = plan.weeks.flatMap(w => w.tasks || []);
+    const planTrack = state.track === 'general' ? 'general' : (plan.track || 'academic');
+    const visibleTasks = (w) => (w.tasks || []).filter(t => isTrackCompatible(t.link || t, planTrack));
+    const visibleWeeks = plan.weeks.filter(w => visibleTasks(w).length);
+    const allTasks = visibleWeeks.flatMap(w => visibleTasks(w));
     const doneCount = allTasks.filter(t => isTaskCompleted(t, doneSet)).length;
     const totalCount = allTasks.length;
     const pct = totalCount ? Math.round((100 * doneCount) / totalCount) : 0;
 
-    const currentWeek = plan.weeks.find(w => (w.tasks || []).some(t => !isTaskCompleted(t, doneSet))) || plan.weeks[0];
-    const planTrack = state.track === 'general' ? 'general' : (plan.track || 'academic');
+    const currentWeek = visibleWeeks.find(w => visibleTasks(w).some(t => !isTaskCompleted(t, doneSet))) || visibleWeeks[0] || plan.weeks[0];
     const suggestions = computeSmartSuggestions(plan, attempts, doneSet).filter(sg => isTrackCompatible(sg.href, planTrack));
     const lastPt = (plan.projectionCurve && plan.projectionCurve.length) ? plan.projectionCurve[plan.projectionCurve.length - 1] : null;
 
@@ -310,7 +316,7 @@
           </div>
           <p style="margin:4px 0 10px;font-size:0.85rem;opacity:0.9">${esc(currentWeek.focus || '')}</p>
           <div class="pp-task-list">
-            ${(currentWeek.tasks || []).map(t => {
+            ${visibleTasks(currentWeek).map(t => {
               const done = isTaskCompleted(t, doneSet);
               return `
                 <a class="pp-task-row ${done ? 'is-done' : ''}" href="${esc(t.link)}">
@@ -326,11 +332,12 @@
         </div>
 
         <details class="pp-accordion">
-          <summary>View full ${plan.weeks.length}-week timeline (${esc(plan.startDate || '')} → ${esc(plan.endDate || '')})</summary>
+          <summary>View full ${visibleWeeks.length}-week timeline (${esc(plan.startDate || '')} → ${esc(plan.endDate || '')})</summary>
           <div class="pp-accordion-body">
-            ${plan.weeks.map(w => {
-              const wDone = (w.tasks || []).filter(t => isTaskCompleted(t, doneSet)).length;
-              const wTot = (w.tasks || []).length;
+            ${visibleWeeks.map(w => {
+              const wTasks = visibleTasks(w);
+              const wDone = wTasks.filter(t => isTaskCompleted(t, doneSet)).length;
+              const wTot = wTasks.length;
               return `
                 <div class="pp-mini-week">
                   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px">
@@ -339,7 +346,7 @@
                   </div>
                   <p style="margin:3px 0 6px;font-size:0.8rem;opacity:0.86">${esc(w.focus || '')}</p>
                   <ul class="pp-list">
-                    ${(w.tasks || []).map(t => {
+                    ${wTasks.map(t => {
                       const done = isTaskCompleted(t, doneSet);
                       return `<li><span>${done ? '✓ ' : ''}${esc(t.title)} <em style="opacity:0.75">(${esc(t.skill)}, ${t.estMinutes || 40}m)</em></span><a href="${esc(t.link)}">${done ? 'Done' : 'Open →'}</a></li>`;
                     }).join('')}
